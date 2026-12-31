@@ -1,0 +1,237 @@
+---
+title: "Diagnostiquer l'ajustement"
+---
+
+```{r}
+#| include: false
+source("_common.R")
+e_ref <- residuals(ref$res$fit)
+bp_aux_r2 <- summary(lm(I(e_ref^2) ~ ref$dat$X))$r.squared
+obs_p <- c(61, 80, 88, 89, 97)
+cook_p <- pert$res$cook[obs_p]
+lev_p  <- hatvalues(pert$res$fit)[obs_p]
+res_p  <- residuals(pert$res$fit)[obs_p]
+```
+
+::: {.callout-tip title="Objectifs d'apprentissage"}
+À la fin de ce chapitre, vous serez capable :
+
+- de lire le graphique des résidus, avec son lissage LOESS et sa bande de dispersion facultative;
+- de lire un QQ-plot et d'y reconnaître des queues lourdes ou une asymétrie;
+- d'expliquer ce que testent exactement RESET, Shapiro-Wilk et Breusch-Pagan dans QualFit;
+- d'interpréter la distance de Cook et son repère $4/N$ sans en faire une règle de suppression.
+:::
+
+::: {.callout-important title="Idée centrale"}
+Chaque diagnostic répond à **une question précise** et peut se tromper dans les deux sens. Un graphique montre une structure, un test chiffre un indice, la distance de Cook signale une influence. C'est leur lecture **conjointe**, confrontée à ce qui a été simulé, qui permet de conclure.
+:::
+
+::: {.callout-note title="🖥️ Dans l'application"}
+Onglet **Simulation** › sous-onglet **Postulats**. Trois onglets le composent :
+
+- **Résidus vs ajustées** : choix de l'abscisse et case **Afficher la dispersion locale des résidus**;
+- **QQ-plot**;
+- **Tests** : RESET, Shapiro-Wilk, Breusch-Pagan, puis la distance de Cook et la synthèse des diagnostics.
+:::
+
+## Le graphique des résidus
+
+Chaque point est une observation : sa valeur ajustée $\hat Y_i$ en abscisse, son résidu $e_i = Y_i - \hat Y_i$ en ordonnée. Si la droite est une bonne forme et que la variance est constante, le nuage forme une bande horizontale sans structure autour de 0. On y cherche deux choses :
+
+- **une courbure**, qui signale une forme fonctionnelle inadéquate;
+- **une dispersion qui varie**, qui signale de l'hétéroscédasticité.
+
+La courbe rouge est un lissage **LOESS** [@cleveland1979]. Elle suit la moyenne locale des résidus et aide l'œil à voir une courbure. Aux extrémités, où les points sont rares, elle peut onduler par hasard : on ne l'interprète pas sur deux ou trois points.
+
+```{r}
+#| label: fig-residus-quatre
+#| fig-cap: "Graphique des résidus pour quatre scénarios de la graine 42. La courbe rouge est un lissage LOESS."
+#| fig-height: 5.6
+dd <- do.call(rbind, lapply(list(list(ref, "Référence"), list(courb_unif, "Courbure 0,5 (X uniforme)"),
+                                 list(het, "Hétéroscédasticité 1,5"), list(pert, "5 observations perturbées")),
+  function(z) data.frame(aj = fitted(z[[1]]$res$fit), e = residuals(z[[1]]$res$fit), cas = z[[2]])))
+dd$cas <- factor(dd$cas, levels = unique(dd$cas))
+ggplot(dd, aes(aj, e)) +
+  geom_hline(yintercept = 0, linetype = "dotted", colour = "grey40") +
+  geom_point(colour = COUL_POINTS, alpha = 0.7, size = 1.4) +
+  geom_smooth(method = "loess", se = FALSE, colour = COUL_DROITE, formula = y ~ x, linewidth = 0.8) +
+  facet_wrap(~cas, scales = "free") + axes_fr() + labs(x = "Valeurs ajustées", y = "Résidus")
+```
+
+Dans @fig-residus-quatre, le modèle de référence donne la bande attendue. La courbure produit un U très net (@fig-app-residus-courbure) : la droite se trompe systématiquement aux extrémités et au centre. L'hétéroscédasticité produit un entonnoir, et les observations perturbées apparaissent comme quelques points isolés vers le bas.
+
+![Résidus selon les valeurs ajustées avec une courbure de 0,5 et X uniforme entre 0 et 10](images/app-residus-courbure.png){#fig-app-residus-courbure width="100%"}
+
+### Valeurs ajustées ou $X$ en abscisse?
+
+En régression simple, $\hat Y = b_0 + b_1 X$ est une fonction linéaire de $X$. Les deux abscisses proposées par l'application montrent donc la même structure, à deux nuances près :
+
+- si la pente estimée est **négative**, l'axe des valeurs ajustées est inversé par rapport à celui de $X$ : un entonnoir qui s'ouvre vers les grandes valeurs de $X$ s'ouvre alors vers les petites valeurs ajustées;
+- si la pente est **proche de zéro**, les valeurs ajustées sont très resserrées et le graphique devient difficile à lire. L'abscisse $X$ est alors préférable.
+
+### La bande de dispersion facultative
+
+La case **Afficher la dispersion locale des résidus** ajoute une bande violette. Les observations sont triées selon l'abscisse et réparties en cinq groupes de tailles égales. Dans chaque groupe, l'application calcule la moyenne des résidus et leur écart-type. Les limites de la bande sont la moyenne plus ou moins deux écarts-types, reliées d'un groupe à l'autre et prolongées horizontalement jusqu'aux extrémités.
+
+![Résidus avec une hétéroscédasticité de 1,5 et la bande de dispersion locale](images/app-residus-hetero.png){#fig-app-residus-hetero width="100%"}
+
+Avec une hétéroscédasticité de 1,5, la bande s'élargit nettement vers la droite (@fig-app-residus-hetero). C'est un **résumé descriptif** : ni un intervalle de confiance, ni une enveloppe qui garantirait de contenir 95 % des points. Calculée sur cinq groupes d'une vingtaine de points, elle fluctue d'un échantillon à l'autre, même quand la variance est constante.
+
+## Le QQ-plot
+
+Le QQ-plot compare les résidus triés aux quantiles d'une loi normale. L'observation de rang $i$ est placée face au quantile normal de probabilité $(i - 0{,}5)/N$. Si les résidus sont à peu près normaux, les points s'alignent sur une droite.
+
+Dans QualFit, la droite de référence passe par les **premiers et troisièmes quartiles** : elle est fixée par le milieu de la distribution, ce qui laisse apparaître les écarts dans les queues. La zone grise est une **bande indicative** : autour de la droite, elle ajoute $\pm 1{,}96$ fois une erreur type approximative de chaque quantile, $\frac{\text{pente}}{\varphi(q_i)}\sqrt{p_i(1 - p_i)/N}$. Cette approximation ne tient pas compte du fait que les résidus proviennent d'une droite estimée, et elle n'est pas simultanée : quelques points peuvent en sortir par hasard. On lit la **forme d'ensemble**, pas chaque point.
+
+Deux formes typiques sont à reconnaître (@fig-qq-formes) :
+
+- **Queues lourdes** : un S couché, avec les points qui s'écartent vers le bas à gauche et vers le haut à droite. Dans un échantillon donné, une seule queue peut porter l'écart : pour la graine 42 avec df = 4, c'est surtout la queue droite (@fig-app-qq-queues);
+- **Asymétrie à droite** : un arc convexe. Les points passent au-dessus de la droite aux deux extrémités : la queue gauche est plus courte que celle d'une loi normale, la queue droite plus longue (@fig-app-qq-asym).
+
+```{r}
+#| label: fig-qq-formes
+#| fig-cap: "QQ-plots des résidus pour quatre scénarios de la graine 42. La droite pointillée passe par les quartiles."
+#| fig-height: 5.6
+dq <- do.call(rbind, lapply(list(list(ref, "Référence"), list(queues, "Queues lourdes (df = 4)"),
+                                 list(asym, "Asymétrie 2,5"), list(courb_norm, "Courbure 0,5 (X normale)")),
+  function(z) data.frame(e = residuals(z[[1]]$res$fit), cas = z[[2]])))
+dq$cas <- factor(dq$cas, levels = unique(dq$cas))
+ggplot(dq, aes(sample = e)) +
+  stat_qq(colour = COUL_POINTS, alpha = 0.75, size = 1.4) +
+  stat_qq_line(colour = "grey40", linetype = "dashed") +
+  facet_wrap(~cas, scales = "free") + axes_fr() +
+  labs(x = "Quantiles théoriques (loi normale)", y = "Quantiles observés des résidus")
+```
+
+![QQ-plot avec des queues lourdes (df = 4)](images/app-qq-queues.png){#fig-app-qq-queues width="100%"}
+
+![QQ-plot avec une asymétrie de 2,5](images/app-qq-asymetrie.png){#fig-app-qq-asym width="100%"}
+
+Le quatrième panneau de @fig-qq-formes mérite attention : les erreurs simulées y sont **normales**, et pourtant le QQ-plot s'écarte de la droite. Avec une forme mal spécifiée, les résidus mélangent l'erreur et la partie de la relation que la droite n'a pas captée. Leur distribution n'est alors plus celle des erreurs. Un écart à la normalité des résidus peut donc venir d'un **autre** défaut que la forme des erreurs.
+
+## Les trois tests formels
+
+| Test | Question posée dans QualFit | Statistique | Ce qu'il ne voit pas |
+|:--|:--|:--|:--|
+| RESET [@ramsey1969] | Ajouter $X^2$ à la droite améliore-t-il l'ajustement? | $F$ de la comparaison des modèles avec et sans $X^2$ | Toute non-linéarité sans composante en $X^2$ (sinusoïde, par exemple) |
+| Shapiro-Wilk [@shapiro1965] | Les résidus sont-ils compatibles avec une loi normale? | $W$, entre 0 et 1 (1 = normalité parfaite) | La cause de l'écart; avec un grand $N$, il réagit à des écarts sans importance pratique |
+| Breusch-Pagan [@breusch1979; @koenker1981] | La variance des résidus varie-t-elle linéairement avec $X$? | $N \times R^2$ de la régression de $e_i^2$ sur $X$ | Une variance plus forte aux deux extrémités de $X$ |
+
+: Les trois tests des postulats {#tbl-tests}
+
+Trois précisions s'imposent.
+
+- **RESET.** QualFit utilise la version qui ajoute le carré du prédicteur au modèle. Pour le modèle de référence, $F$ = `r nb(ref$res$reset$statistic)` (`r pv(p_reset(ref))`) : l'ajout de $X^2$ n'apporte rien.
+- **Breusch-Pagan.** C'est la version studentisée de Koenker, celle que calcule par défaut le package **lmtest** [@zeileis2002]. On régresse les résidus au carré sur $X$ et on multiplie le $R^2$ de cette régression auxiliaire par $N$. Pour le modèle de référence : $100 \times `r nbm(bp_aux_r2, 4)` = `r nbm(ref$res$bptest$statistic)`$, comparé à une loi du khi-carré à 1 degré de liberté (`r pv(p_bp(ref))`).
+- **Shapiro-Wilk** porte sur les résidus, non sur les erreurs, qui sont inobservables. Comme le montre la courbure ci-dessus, les résidus peuvent s'écarter de la normalité pour une autre raison que la forme des erreurs.
+
+@tbl-tests-scenarios applique les trois tests aux scénarios du chapitre 3.
+
+```{r}
+#| label: tbl-tests-scenarios
+#| tbl-cap: "Valeurs p des trois tests et nombre d'observations au-dessus du repère de Cook (graine 42, N = 100). En gras : p < 0,05."
+g <- function(p) { t <- fmt_p(p); if (!is.na(p) && p < .05) paste0("**", t, "**") else t }
+scen <- list(list(ref, "Référence", "—"), list(unif_ref, "Référence, X uniforme 0–10", "—"),
+             list(courb_norm, "Courbure 0,5 (X normale)", "forme"),
+             list(courb_unif, "Courbure 0,5 (X uniforme)", "forme"),
+             list(het, "Hétéroscédasticité 1,5", "variance"),
+             list(queues, "Queues lourdes (df = 4)", "normalité"),
+             list(asym, "Asymétrie 2,5", "normalité"),
+             list(pert, "5 observations perturbées", "influence"))
+tab <- do.call(rbind, lapply(scen, function(z) data.frame(
+  Scénario = z[[2]], `Défaut introduit` = z[[3]],
+  RESET = g(p_reset(z[[1]])), `Shapiro-Wilk` = g(p_sw(z[[1]])), `Breusch-Pagan` = g(p_bp(z[[1]])),
+  `Cook > 4/N` = n_cook(z[[1]]), check.names = FALSE)))
+knitr::kable(tab, align = "llcccc")
+```
+
+La lecture de ce tableau est riche.
+
+- Chaque défaut est détecté par le test prévu pour lui : RESET pour la courbure, Breusch-Pagan pour l'hétéroscédasticité, Shapiro-Wilk pour les queues lourdes, l'asymétrie et les observations perturbées.
+- **Des tests réagissent aussi à des défauts qu'ils ne visent pas.** La courbure rend les résidus non normaux (Shapiro-Wilk significatif), et l'asymétrie fait réagir Breusch-Pagan de justesse (`r pv(p_bp(asym))`).
+- **Il y a des fausses alertes.** Avec $X$ uniforme et aucune violation, Shapiro-Wilk est significatif (`r pv(p_sw(unif_ref))`). Au seuil de 5 %, environ un échantillon sur vingt donne ce résultat par hasard. Le chapitre 6 mesure ces fréquences.
+
+## La distance de Cook
+
+La distance de Cook [@cook1977] mesure l'**influence** d'une observation : à quel point les valeurs ajustées changeraient si on la retirait. Elle combine deux ingrédients, le résidu $e_i$ et le **levier** $h_i$, qui mesure l'éloignement de $X_i$ par rapport aux autres valeurs de $X$ :
+
+$$
+D_i = \frac{e_i^2}{p\,\hat\sigma^2}\;\frac{h_i}{(1 - h_i)^2},
+$$
+
+où $p = 2$ est le nombre de coefficients. Une observation n'est influente que si elle combine un résidu important et un levier non négligeable.
+
+L'onglet **Tests** affiche un diagramme en bâtons des distances, avec le **repère indicatif** $4/N$ (0,04 pour $N$ = 100) en tirets rouges (@fig-app-cook). Les observations qui le dépassent sont listées.
+
+![La distance de Cook avec 5 observations perturbées (graine 42)](images/app-cook.png){#fig-app-cook width="100%"}
+
+Deux constats chiffrés aident à bien l'utiliser.
+
+- **Sans aucune perturbation, le repère est dépassé.** Pour le modèle de référence, `r n_cook(ref)` observations dépassent 0,04 (les observations `r paste(ref$res$infl, collapse = ", ")`). Le repère $4/N$ est conçu pour attirer l'attention, pas pour séparer les « bonnes » observations des « mauvaises ». Un dépassement invite à vérifier l'observation et son contexte, jamais à la supprimer automatiquement.
+- **Une observation perturbée n'est pas forcément influente.** Parmi les 5 observations perturbées, seule la 88 dépasse le repère ($D$ = `r nb(cook_p[3])`). L'observation 61 a pourtant un résidu de `r nb(res_p[1], 2)`, mais son levier est faible (`r nb(lev_p[1])`, proche de la moyenne $2/N$ = 0,02) : $D$ = `r nb(cook_p[1])`. Un grand résidu au centre des valeurs de $X$ déplace la droite verticalement sans beaucoup la faire pivoter.
+- **Les perturbations réduisent les autres distances.** Avec les 5 observations perturbées, une seule observation dépasse le repère, contre `r n_cook(ref)` pour le modèle de référence. Les perturbations gonflent $\hat\sigma$, qui figure au dénominateur de $D_i$ : toutes les autres distances diminuent.
+
+| Observation | Résidu | Levier $h_i$ | Distance de Cook |
+|:-:|:-:|:-:|:-:|
+`r paste(sprintf("| %d | %s | %s | %s |", obs_p, sapply(res_p, nb, d = 2), sapply(lev_p, nb), sapply(cook_p, nb)), collapse = "\n")`
+
+: Les 5 observations perturbées (graine 42) {#tbl-cook-perturbees}
+
+## La synthèse des diagnostics
+
+Au bas de l'onglet **Tests**, un tableau relie chaque aspect examiné à son graphique, à son test et à une lecture (@fig-app-synthese). Il ne compte pas les « échecs » : il rappelle où regarder.
+
+![La synthèse des diagnostics avec 5 observations perturbées](images/app-synthese.png){#fig-app-synthese width="100%"}
+
+::: {.callout-warning title="Erreurs fréquentes"}
+- Conclure « la variance est constante » parce que Breusch-Pagan n'est pas significatif : il ne cherche qu'une variation linéaire en $X$, et sa puissance dépend de $N$.
+- Conclure « les erreurs ne sont pas normales » parce que Shapiro-Wilk est significatif : la cause peut être une courbure ou quelques observations perturbées.
+- Supprimer toutes les observations au-dessus de $4/N$ : même un modèle parfait en produit quelques-unes.
+- Lire la bande du QQ-plot ou la bande de dispersion comme des intervalles de confiance.
+:::
+
+## Laboratoire
+
+1. **(App)** Avec le modèle de référence, passez la pente à −1. Ouvrez **Résidus vs ajustées**, introduisez une hétéroscédasticité de 1,5 et comparez les deux abscisses. Dans quel sens s'ouvre l'entonnoir dans chaque cas?
+2. **(App)** Passez la pente à 0 et gardez l'hétéroscédasticité. Pourquoi l'abscisse $X$ est-elle maintenant préférable?
+3. **(Calcul)** Une régression auxiliaire des résidus au carré sur $X$ donne $R^2$ = 0,06 avec $N$ = 150. Calculez la statistique de Breusch-Pagan. Est-elle significative au seuil de 5 %, sachant que le quantile 0,95 de la loi du khi-carré à 1 degré de liberté vaut 3,84?
+4. **(App)** Réglez df = 3, puis comparez le QQ-plot pour les graines 42, 43 et 44. La forme en S est-elle toujours aussi nette?
+5. **(Réflexion)** Avec $N$ = 500 et une asymétrie de 0,5, Shapiro-Wilk est souvent significatif. Faut-il s'en inquiéter pour l'inférence sur la pente?
+6. **(Calcul)** Avec $N$ = 100, $\hat\sigma = 1$ et $p = 2$, une observation a un résidu de 3 et un levier de 0,01. Calculez sa distance de Cook et comparez-la au repère.
+
+::: {.callout-tip collapse="true" title="Réponses du laboratoire"}
+1. En abscisse $X$, l'entonnoir s'ouvre vers la droite, car la dispersion croît avec $X$. En abscisse des valeurs ajustées, il s'ouvre vers la gauche : avec une pente négative, les grandes valeurs de $X$ ont les plus petites valeurs ajustées.
+2. Les valeurs ajustées sont presque toutes égales (la droite est presque horizontale) : le nuage est écrasé sur une bande étroite de l'axe et la structure devient illisible. En abscisse $X$, l'entonnoir reste visible.
+3. $BP = 150 \times 0{,}06 = 9$, supérieur à 3,84 : le test est significatif ($p$ ≈ 0,003).
+4. Non. Avec des queues aussi lourdes, la forme dépend de quelques valeurs extrêmes, qui changent d'une graine à l'autre. Un échantillon peut en contenir une ou deux très grandes, un autre aucune.
+5. Pas nécessairement. Avec un grand $N$, Shapiro-Wilk détecte des écarts légers, et l'inférence sur la pente est alors robuste à une asymétrie modérée. La taille de l'écart, visible dans le QQ-plot, compte davantage que la valeur $p$.
+6. $D = \frac{9}{2 \times 1} \times \frac{0{,}01}{0{,}99^2} \approx 4{,}5 \times 0{,}0102 \approx 0{,}046$. C'est à peine au-dessus du repère 0,04, malgré un résidu triple de $\hat\sigma$ : le levier est faible.
+:::
+
+::: {.callout-important title="À retenir"}
+- Le graphique des résidus révèle la forme (courbure) et la variance (entonnoir); le QQ-plot révèle la forme de la distribution (S couché pour les queues lourdes, arc pour l'asymétrie).
+- RESET cherche une composante en $X^2$, Breusch-Pagan une variance linéaire en $X$, Shapiro-Wilk un écart à la normalité des **résidus**. Chacun peut réagir à un autre défaut que le sien.
+- L'influence combine résidu et levier; le repère $4/N$ est dépassé même sans perturbation.
+- Les bandes des graphiques sont descriptives ou approximatives : on lit la forme d'ensemble.
+:::
+
+## Quiz
+
+1. Dans un QQ-plot, un S couché (bas à gauche, haut à droite) évoque :
+   a) une asymétrie; b) des queues lourdes; c) une hétéroscédasticité.
+2. La statistique de Breusch-Pagan de QualFit est :
+   a) $N \times R^2$ de la régression de $e_i^2$ sur $X$; b) le $F$ de l'ajout de $X^2$; c) la corrélation entre $e_i$ et $X$.
+3. Avec une courbure et des erreurs normales, Shapiro-Wilk peut être significatif parce que :
+   a) le test se trompe toujours; b) les résidus contiennent la partie courbe non captée; c) la courbure rend les erreurs asymétriques.
+4. Une observation a un très grand résidu, mais un levier très faible. Sa distance de Cook est :
+   a) forcément au-dessus de $4/N$; b) pas forcément élevée; c) nulle.
+5. Pour le modèle de référence, combien d'observations dépassent environ le repère $4/N$ en moyenne?
+   a) aucune; b) quelques-unes, de l'ordre de 5 sur 100; c) la moitié.
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **b.**
+2. **a.** C'est la version studentisée de Koenker.
+3. **b.** Les erreurs restent normales; ce sont les résidus qui changent de forme.
+4. **b.** Elle dépend aussi du levier (observation 61 du @tbl-cook-perturbees).
+5. **b.** Le chapitre 6 le confirme sur 200 échantillons.
+:::

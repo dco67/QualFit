@@ -1,0 +1,125 @@
+---
+title: "Glossaire"
+---
+
+Les termes sont classés par ordre alphabétique. Le chapitre où le terme est présenté figure entre parenthèses.
+
+**Aplatissement** (3)
+: Moment centré réduit d'ordre 4 d'une distribution. Il vaut 3 pour une loi normale et augmente lorsque les valeurs extrêmes sont plus fréquentes (queues lourdes).
+
+**Asymétrie** (3)
+: Écart à la symétrie d'une distribution, mesuré par le moment centré réduit d'ordre 3. Une asymétrie positive correspond à une queue droite plus longue. Dans QualFit, le réglage **Asymétrie** allonge progressivement la queue droite de la distribution des erreurs.
+
+**Bande de dispersion locale** (4)
+: Bande facultative du graphique des résidus : moyenne des résidus plus ou moins deux écarts-types, calculés dans cinq groupes ordonnés selon l'abscisse. Résumé descriptif, ce n'est ni un intervalle de confiance ni une enveloppe garantie.
+
+**Bande indicative du QQ-plot** (4)
+: Zone grise du QQ-plot, construite à partir d'une erreur type approximative de chaque quantile. Elle n'est ni calibrée pour les résidus d'une droite estimée, ni simultanée.
+
+**Breusch-Pagan (test de)** (4)
+: Test d'hétéroscédasticité. Dans sa version studentisée de Koenker, utilisée par QualFit, la statistique est $N$ fois le $R^2$ de la régression des résidus au carré sur $X$, comparée à une loi du khi-carré à 1 degré de liberté. Il détecte une variance qui varie linéairement avec $X$.
+
+**Cook (distance de)** (4)
+: Mesure de l'influence d'une observation : l'ampleur du changement des valeurs ajustées si on la retirait. Elle combine le résidu et le levier de l'observation.
+
+**Courbure** (3)
+: Réglage qui ajoute le terme $c\,X^2$ à la relation moyenne simulée. La droite ajustée ne contient pas ce terme : la forme du modèle devient inadéquate.
+
+**Défaut manqué** (5)
+: Situation où un défaut a été introduit, mais où le test qui le vise n'est pas significatif. Sa fréquence est le complément de la puissance.
+
+**Écart-type résiduel** $\hat\sigma$ (1)
+: Estimation de l'écart-type des erreurs : $\sqrt{SC_{\text{résiduelle}}/(N - 2)}$. À ne pas confondre avec le RMSE de QualFit, qui divise par $N$.
+
+**Échantillonnage aux extrêmes** (2)
+: Sélection des seules observations dont $X$ est très petit ou très grand. Il gonfle la corrélation par rapport à celle de la population complète (nuage 15 de la galerie).
+
+**Erreur** $\varepsilon_i$ (3)
+: Écart entre $Y_i$ et la relation moyenne vraie $E(Y \mid X_i)$. Les erreurs sont inobservables; on les approche par les résidus.
+
+**Erreur Monte-Carlo** (6)
+: Imprécision d'un taux estimé sur un nombre fini d'échantillons simulés. Pour un taux de 5 % estimé sur $R$ échantillons, son erreur type vaut $\sqrt{0{,}05 \times 0{,}95 / R}$.
+
+**Fausse alerte** (5, 6)
+: Test significatif alors qu'aucun défaut n'a été introduit (erreur de type I). Au seuil de 5 %, elle se produit dans environ 5 % des échantillons.
+
+**Forme fonctionnelle** (1, 4)
+: Forme mathématique de la relation moyenne entre $X$ et $Y$ supposée par le modèle : ici, une droite.
+
+**Graine** (3)
+: Nombre qui initialise le générateur aléatoire. À graine, $N$ et loi de $X$ fixés, l'application réutilise les mêmes tirages de base, ce qui permet d'isoler l'effet d'un seul réglage.
+
+**Hétéroscédasticité** (3, 4)
+: Variance des erreurs qui n'est pas constante. Dans QualFit, l'écart-type des erreurs augmente avec la position de $X$, ce qui donne au nuage une forme d'entonnoir.
+
+**Homoscédasticité** (4)
+: Variance des erreurs constante, quelle que soit la valeur de $X$.
+
+**Levier** $h_i$ (4)
+: Mesure de l'éloignement de $X_i$ par rapport aux autres valeurs de $X$. Sa moyenne vaut $2/N$ en régression simple. Une observation à fort levier peut faire pivoter la droite.
+
+**LOESS** (4)
+: Lissage local qui suit la moyenne des résidus le long de l'abscisse. Il aide à voir une courbure, mais peut onduler par hasard aux extrémités.
+
+**Meilleure droite de la population** $\rho^2$ (3)
+: $R^2$ qu'obtiendrait la meilleure droite si l'on disposait de toute la population simulée. Le $R^2$ des échantillons fluctue autour de cette valeur.
+
+**Moindres carrés ordinaires (MCO)** (1)
+: Méthode d'estimation qui choisit la droite rendant minimale la somme des carrés des résidus.
+
+**Observation perturbée** (3)
+: Observation dont $Y$ a reçu une perturbation normale d'écart-type $5\sigma$. Selon la taille de la perturbation et son levier, elle peut être aberrante, influente, ou ni l'un ni l'autre.
+
+**Paradoxe de Simpson** (2)
+: Situation où la tendance globale va en sens contraire des tendances observées à l'intérieur de groupes (nuage 14 de la galerie).
+
+**Part due à la relation vraie** $\eta^2$ (3)
+: Part de la variance de $Y$ due à la relation moyenne $E(Y \mid X)$ dans la population simulée. Aucun modèle ne peut la dépasser; l'écart avec $\rho^2$ mesure ce que la droite laisse échapper d'une relation courbe.
+
+**Puissance** (6)
+: Probabilité qu'un test soit significatif lorsque le défaut qu'il vise est présent. Elle augmente avec l'intensité du défaut et avec $N$.
+
+**QQ-plot** (4)
+: Graphique qui compare les quantiles des résidus à ceux d'une loi normale. Un alignement sur la droite est compatible avec la normalité; un S couché évoque des queues lourdes, un arc une asymétrie.
+
+**Quartet d'Anscombe** (1)
+: Quatre jeux de 11 observations qui ont presque les mêmes moyennes, variances, droite de régression et $R^2$, mais des structures très différentes.
+
+**Queues lourdes** (3, 4)
+: Distribution qui produit plus souvent des valeurs extrêmes qu'une loi normale. Dans QualFit, le réglage **Queues lourdes (df)** rapproche progressivement les erreurs d'une loi de Student à df degrés de liberté.
+
+**$R^2$ (coefficient de détermination)** (1)
+: Proportion de la variabilité observée de $Y$ prise en compte par le modèle : $SC_{\text{régression}}/SC_{\text{totale}}$. En régression simple, $R^2 = r^2$.
+
+**$R^2$ ajusté** (1)
+: $R^2$ corrigé pour le nombre de paramètres estimés : $1 - (1 - R^2)(N - 1)/(N - 2)$ en régression simple.
+
+**Relation moyenne simulée** $E(Y \mid X)$ (3)
+: Relation $\beta_0 + \beta_1 X + c X^2$ qui a servi à générer les données. Connue en simulation, inconnue avec de vraies données.
+
+**Repère 4/N** (4)
+: Seuil indicatif pour la distance de Cook. Il est dépassé par environ 5 % des observations, même sans aucune perturbation; un dépassement invite à vérifier, non à supprimer.
+
+**RESET (test de Ramsey)** (4)
+: Test de forme fonctionnelle. Dans QualFit, il compare la droite au modèle qui ajoute $X^2$, à l'aide d'une statistique $F$. Il ne détecte pas les non-linéarités sans composante en $X^2$.
+
+**Résidu** $e_i$ (1)
+: Écart entre la valeur observée et la valeur ajustée : $e_i = Y_i - \hat Y_i$.
+
+**RMSE** (1)
+: Racine de l'erreur quadratique moyenne, $\sqrt{SC_{\text{résiduelle}}/N}$. Taille typique des résidus, dans l'unité de $Y$, calculée sur l'échantillon d'ajustement.
+
+**Shapiro-Wilk (test de)** (4)
+: Test de normalité appliqué aux résidus. Sa statistique $W$ vaut au plus 1. Il peut réagir à une autre cause qu'une erreur non normale, comme une courbure non modélisée.
+
+**Somme des carrés (SC)** (1)
+: Somme des carrés d'écarts. $SC_{\text{totale}} = SC_{\text{régression}} + SC_{\text{résiduelle}}$ en régression par les MCO.
+
+**Taux de rejet** (6)
+: Pourcentage d'échantillons simulés où un test est significatif. C'est la puissance si le défaut visé est présent, le taux de fausses alertes sinon.
+
+**Valeur aberrante** (2, 4)
+: Observation dont $Y$ s'écarte fortement de la tendance des autres. Elle n'est influente que si son levier le permet.
+
+**Valeur ajustée** $\hat Y_i$ (1)
+: Valeur de $Y$ prédite par la droite pour l'observation $i$ : $b_0 + b_1 X_i$.

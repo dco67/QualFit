@@ -1,0 +1,248 @@
+---
+title: "Simuler un modèle et provoquer des écarts"
+---
+
+```{r}
+#| include: false
+source("_common.R")
+ratio_het <- 1 + 3 * 1.5
+sigma_moy_het <- mean(1 + 3 * 1.5 * (het$dat$X - min(het$dat$X)) / diff(range(het$dat$X)))
+# Observations perturbées : on les retrouve en comparant au modèle de référence.
+diff_pert <- pert$dat$Y - ref$dat$Y
+obs_pert <- which(abs(diff_pert) > 1e-12)
+```
+
+::: {.callout-tip title="Objectifs d'apprentissage"}
+À la fin de ce chapitre, vous serez capable :
+
+- d'écrire le modèle qui génère les données de l'onglet Simulation;
+- de prévoir l'effet de chaque réglage sur le nuage de points, sur $R^2$ et sur le RMSE;
+- de distinguer le $R^2$ de l'échantillon, le $R^2$ de la meilleure droite dans la population et la part due à la relation vraie;
+- d'utiliser la graine pour isoler l'effet d'un seul réglage.
+:::
+
+::: {.callout-important title="Idée centrale"}
+La simulation renverse la situation habituelle : **on connaît le mécanisme qui a produit les données**. On peut donc introduire un défaut précis, puis vérifier ce qu'il change, et ce qu'il ne change pas, dans $R^2$, le RMSE et les diagnostics.
+:::
+
+## Le modèle générateur
+
+L'onglet **Simulation** fabrique $N$ observations selon le modèle
+
+$$
+Y_i = \beta_0 + \beta_1 X_i + c\,X_i^2 + \varepsilon_i ,
+$$
+
+où $c$ est le réglage **Courbure** (0 par défaut). L'erreur $\varepsilon_i$ est centrée, et son écart-type vaut
+
+$$
+\sigma_i = \sigma \,\bigl(1 + 3\,h\,p_i\bigr),
+\qquad
+p_i = \frac{X_i - \min X}{\max X - \min X},
+$$
+
+où $\sigma$ est le **Niveau de bruit**, $h$ le réglage **Hétéroscédasticité** et $p_i$ la position de $X_i$ entre le minimum et le maximum observés (de 0 à 1). Sans hétéroscédasticité ($h = 0$), toutes les erreurs ont l'écart-type $\sigma$.
+
+La forme de la distribution des erreurs est réglée par **Queues lourdes (df)** et **Asymétrie**. Enfin, le réglage **Observations perturbées** tire au hasard $k$ observations et ajoute à leur $Y$ une perturbation normale d'écart-type $5\sigma$.
+
+La droite ajustée est toujours $\hat Y = b_0 + b_1 X$ : le modèle **estimé** ne contient jamais le terme en $X^2$ ni aucune correction. Tout l'intérêt est là : on ajuste une droite à des données qui, selon les réglages, ne la justifient pas.
+
+::: {.callout-note title="🖥️ Dans l'application"}
+Onglet **Simulation**. La barre latérale comporte trois sections repliables (@fig-app-barre) :
+
+- **Distribution de X** : la loi de $X$, ses paramètres, $N$ (20 à 500) et la graine;
+- **Paramètres de régression** : Intercept (β₀), Pente (β₁) et Niveau de bruit (σ);
+- **Facteurs de violation** : Courbure, Hétéroscédasticité, Observations perturbées, Queues lourdes (df) et Asymétrie.
+
+Le sous-onglet **Modèle ajusté** affiche le nuage, la droite et les résultats.
+:::
+
+![La barre latérale de la Simulation, section Distribution de X ouverte](images/app-sim-barre.png){#fig-app-barre width="32%"}
+
+## La distribution de $X$
+
+$X$ peut suivre quatre lois. Les paramètres apparaissent sous la liste déroulante.
+
+| Loi | Paramètres | Défaut | Forme |
+|:--|:--|:--|:--|
+| Normale | μ, σ de X | 0 et 1 | Symétrique, centrée sur μ |
+| Uniforme | Min, Max | 0 et 10 | Plate, toutes positives par défaut |
+| Exponentielle | λ | 1 | Très asymétrique à droite, positive |
+| Chi-carré | df | 5 | Asymétrique à droite, positive |
+
+: Les quatre lois proposées pour X {#tbl-lois-x}
+
+Le choix de la loi de $X$ compte pour deux raisons. Une loi asymétrique produit quelques grandes valeurs de $X$, donc des points à fort **levier** (chapitre 4). Surtout, la loi de $X$ change complètement l'effet de la courbure, comme le montre la section suivante.
+
+## Les facteurs de violation
+
+@fig-six-scenarios montre l'effet de chaque réglage, pris isolément, à partir du modèle de référence et avec la graine 42.
+
+```{r}
+#| label: fig-six-scenarios
+#| fig-cap: "Six échantillons de la graine 42 : le modèle de référence et cinq écarts introduits un à la fois. La droite rouge est la droite ajustée; la courbe verte en tirets est la relation moyenne simulée."
+#| fig-height: 6.6
+#| fig-width: 8
+scen <- list(
+  list(ref, "Référence"),
+  list(courb_unif, "Courbure 0,5 (X uniforme 0–10)"),
+  list(het, "Hétéroscédasticité 1,5"),
+  list(queues, "Queues lourdes (df = 4)"),
+  list(asym, "Asymétrie 2,5"),
+  list(pert, "5 observations perturbées")
+)
+dd <- do.call(rbind, lapply(scen, function(z) data.frame(z[[1]]$dat,
+  cas = paste0(z[[2]], "\nR² = ", nb(z[[1]]$res$r2)))))
+dd$cas <- factor(dd$cas, levels = unique(dd$cas))
+vr <- do.call(rbind, lapply(scen, function(z) {
+  s <- z[[1]]; xr <- seq(min(s$dat$X), max(s$dat$X), length.out = 100)
+  data.frame(X = xr, Y = moyenne_vraie(xr, s$icept, s$slp, s$courb),
+             cas = paste0(z[[2]], "\nR² = ", nb(s$res$r2)))
+}))
+vr$cas <- factor(vr$cas, levels = levels(dd$cas))
+ggplot(dd, aes(X, Y)) +
+  geom_point(colour = COUL_POINTS, alpha = 0.65, size = 1.2) +
+  geom_line(data = vr, colour = COUL_VRAIE, linetype = "dashed", linewidth = 0.8) +
+  geom_smooth(method = "lm", se = FALSE, colour = COUL_DROITE, formula = y ~ x, linewidth = 0.8) +
+  facet_wrap(~cas, scales = "free", ncol = 3) + axes_fr() +
+  theme(strip.text = element_text(size = 9))
+```
+
+### Courbure : un même réglage, deux effets opposés
+
+Le terme $c\,X^2$ ne produit pas le même effet selon la position de $X$.
+
+- **$X$ normale centrée sur 0** (réglage par défaut). La relation moyenne devient une parabole en U, symétrique autour de 0. Avec une courbure de 0,5, $R^2$ **chute** de `r nb(ref$res$r2)` à `r nb(courb_norm$res$r2)`, alors que $Y$ dépend plus fortement de $X$ qu'avant (@fig-app-courbure-normale). La droite ne capte presque rien d'une relation forte, mais courbe.
+- **$X$ uniforme entre 0 et 10.** Toutes les valeurs de $X$ sont positives, et la parabole n'en montre que la branche croissante. Avec la même courbure de 0,5, $R^2$ **grimpe** de `r nb(unif_ref$res$r2)` à `r nb(courb_unif$res$r2)` (@fig-app-courbure-uniforme). La droite est pourtant mal adaptée : elle sous-estime $Y$ aux deux extrémités et le surestime au milieu.
+
+![Courbure 0,5 avec X normale centrée : la relation est forte, mais R² est faible](images/app-courbure-normale.png){#fig-app-courbure-normale width="100%"}
+
+![Courbure 0,5 avec X uniforme entre 0 et 10 : R² est très élevé, mais la droite est mal adaptée](images/app-courbure-uniforme.png){#fig-app-courbure-uniforme width="100%"}
+
+Ces deux images résument à elles seules le message de QualFit : **avec une forme courbe, $R^2$ peut être faible alors que la relation est forte, ou élevé alors que la droite est inadéquate.** Dans les deux cas, c'est le graphique des résidus et le test RESET qui révèlent le problème (chapitre 4).
+
+### Le $R^2$ de la population simulée
+
+Comme le mécanisme est connu, l'application calcule deux quantités de population, affichées dans l'encadré **Dans la population simulée** :
+
+- **R² de la meilleure droite** ($\rho^2$) : le $R^2$ qu'aurait la meilleure droite si l'on disposait de toute la population. C'est la valeur autour de laquelle fluctue le $R^2$ des échantillons.
+- **Part due à la relation vraie** ($\eta^2$) : la part de la variance de $Y$ due à la relation moyenne $E(Y \mid X)$, droite ou courbe. Aucun modèle, si bien choisi soit-il, ne peut dépasser cette valeur dans la population.
+
+Sans courbure, les deux sont égales. Avec une courbure, l'écart entre elles mesure ce que la droite laisse échapper.
+
+| Scénario (graine 42) | $R^2$ observé | $\rho^2$ (meilleure droite) | $\eta^2$ (relation vraie) |
+|:--|:-:|:-:|:-:|
+| Référence | `r nb(ref$res$r2)` | `r nb(ref$pop$rho2)` | `r nb(ref$pop$eta2)` |
+| Courbure 0,5, $X$ normale | `r nb(courb_norm$res$r2)` | `r nb(courb_norm$pop$rho2)` | `r nb(courb_norm$pop$eta2)` |
+| Courbure 0,5, $X$ uniforme 0–10 | `r nb(courb_unif$res$r2)` | `r nb(courb_unif$pop$rho2)` | `r nb(courb_unif$pop$eta2)` |
+
+: $R^2$ de l'échantillon et de la population simulée {#tbl-r2-pop}
+
+Avec $X$ normale, la relation vraie rend compte de `r pct(courb_norm$pop$eta2)` de la variance de $Y$, mais la meilleure droite n'en capte que `r pct(courb_norm$pop$rho2)`. Avec $X$ uniforme, la droite capte déjà `r pct(courb_unif$pop$rho2)`; il reste peu à gagner en $R^2$, mais beaucoup en justesse de la forme.
+
+L'encadré n'est pas affiché avec de l'hétéroscédasticité ou des observations perturbées. Dans ces cas, la variance des erreurs dépend de l'échantillon lui-même (étendue observée de $X$, observations tirées), et le $R^2$ de population n'a plus de valeur unique.
+
+### Hétéroscédasticité
+
+Avec $h$ = 1,5, l'écart-type des erreurs va de $\sigma$ au minimum de $X$ à $1 + 3 \times 1{,}5 = `r nbm(ratio_het, 1)`$ fois $\sigma$ au maximum : le nuage prend une forme d'entonnoir. Ce réglage a une conséquence moins visible : en moyenne, l'écart-type des erreurs vaut ici `r nb(sigma_moy_het, 2)` fois $\sigma$. Le bruit total augmente donc beaucoup, et $R^2$ s'effondre (`r nb(het$res$r2)` au lieu de `r nb(ref$res$r2)`). La faute n'en est pas à la forme du modèle : la droite reste la bonne relation moyenne.
+
+### Queues lourdes et asymétrie
+
+Ces deux réglages modifient la **forme** de la distribution des erreurs sans changer leur moyenne (0) ni leur écart-type de base ($\sigma$).
+
+- **Queues lourdes (df).** À df = 30, les erreurs sont normales. Lorsque df diminue, l'application mélange progressivement les quantiles d'une loi normale et ceux d'une loi de Student à df degrés de liberté, ramenée à la variance 1. Aux valeurs intermédiaires, il ne s'agit donc pas exactement d'une loi de Student. Les valeurs extrêmes deviennent plus fréquentes : l'aplatissement (le moment d'ordre 4, qui vaut 3 pour une loi normale) augmente (@tbl-moments).
+- **Asymétrie.** Une transformation monotone allonge la queue droite. L'asymétrie de la distribution passe de 0 à environ `r nb(moments_erreurs(30, 3)["asym"], 2)` au réglage maximal de 3.
+
+```{r}
+#| label: tbl-moments
+#| tbl-cap: "Forme de la distribution des erreurs selon les réglages (population, avant multiplication par σ)"
+lignes <- list(c(30, 0), c(20, 0), c(10, 0), c(5, 0), c(30, 1), c(30, 2), c(30, 3))
+tab <- do.call(rbind, lapply(lignes, function(z) {
+  m <- moments_erreurs(z[1], z[2])
+  data.frame(`Queues lourdes (df)` = z[1], `Asymétrie (réglage)` = nb(z[2], 1),
+             `Asymétrie de la loi` = nb(m["asym"], 2), Aplatissement = nb(m["kurt"], 1),
+             check.names = FALSE)
+}))
+knitr::kable(tab, align = "cccc")
+```
+
+Pour df = 4 et df = 3, l'aplatissement théorique est infini : quelques erreurs très grandes peuvent apparaître dans n'importe quel échantillon. La standardisation des erreurs est numérique et seulement approximative dans ces cas extrêmes.
+
+### Observations perturbées
+
+Avec 5 observations perturbées, l'application tire 5 observations au hasard et ajoute à leur $Y$ une perturbation normale d'écart-type $5\sigma$. Pour la graine 42, ce sont les observations `r paste(obs_pert, collapse = ", ")`. Leurs perturbations valent respectivement `r paste(sapply(diff_pert[obs_pert], nb, d = 2), collapse = " ; ")`. Une perturbation tirée au hasard peut être petite : une observation perturbée n'est pas forcément aberrante, ni influente. Le chapitre 4 montre comment la distance de Cook les repère, ou non.
+
+## Lire les résultats immédiats
+
+L'onglet **Modèle ajusté** (@fig-app-modele) réunit :
+
+- une **alerte** qui rappelle les facteurs de violation actifs, ou indique « Aucune violation introduite — modèle de référence »;
+- le **nuage de points** avec la droite ajustée en rouge et, si la case **Afficher la relation moyenne simulée E(Y | X)** est cochée, la relation vraie en vert;
+- l'encadré **$R^2$**, avec $R^2$ ajusté et, lorsque c'est possible, les valeurs de population;
+- les **coefficients** estimés, leur erreur type (ET) et leur valeur $p$;
+- le **RMSE**, la statistique $F$ et sa valeur $p$, ainsi que les valeurs $p$ de Shapiro-Wilk et de Breusch-Pagan, en vert si elles ne sont pas significatives et en couleur sinon.
+
+![Le sous-onglet Modèle ajusté pour le modèle de référence](images/app-simulation-reference.png){#fig-app-modele width="100%"}
+
+## La graine et la stratégie « un réglage à la fois »
+
+À loi de $X$, $N$ et graine fixées, l'application réutilise **les mêmes tirages de base**. Les valeurs de $X$ et les erreurs de base sont donc identiques; seuls les réglages modifient la façon dont elles sont combinées. On peut alors changer un seul curseur et attribuer tout le changement observé à ce curseur. C'est pourquoi, dans le chapitre 1, réduire l'écart-type de $X$ laissait le RMSE et les tests exactement inchangés.
+
+En revanche, changer la **graine**, **$N$** ou la **loi de $X$** produit un autre échantillon. Une démonstration propre note donc toujours la graine et $N$, puis modifie un seul réglage.
+
+::: {.callout-note title="Cas particulier : bruit nul"}
+Si le niveau de bruit vaut 0, les erreurs sont nulles. L'hétéroscédasticité, la forme des erreurs et les perturbations n'ont alors aucun effet, puisqu'elles sont toutes proportionnelles à $\sigma$. Sans bruit ni courbure, la droite passe exactement par tous les points et les diagnostics ne sont pas définis : l'application demande de modifier les réglages.
+:::
+
+::: {.callout-warning title="Erreurs fréquentes"}
+- Croire que la courbure fait toujours monter, ou toujours baisser, $R^2$ : tout dépend de la position de $X$.
+- Attribuer la chute de $R^2$ sous hétéroscédasticité à une mauvaise forme : c'est le bruit moyen qui a augmenté.
+- Comparer deux réglages avec des graines différentes : on mélange alors l'effet du réglage et celui de l'échantillonnage.
+- Penser que le RMSE de l'application est l'écart-type des erreurs simulées : c'est un résumé des résidus de l'échantillon.
+:::
+
+## Laboratoire
+
+1. **(App)** À partir du modèle de référence, montez la courbure de 0 à 1 par pas de 0,2 en notant $R^2$. Recommencez avec $X$ uniforme entre 0 et 10. Décrivez les deux tendances.
+2. **(App)** Avec $X$ normale et une courbure de 0,5, cochez **Afficher la relation moyenne simulée E(Y | X)**. Où la droite se trompe-t-elle le plus?
+3. **(Calcul)** Avec $\beta_1 = 0{,}5$, $\sigma = 1$, $c = 0{,}5$ et $X$ normale centrée réduite, calculez $\eta^2$ sachant que $\operatorname{Var}(X^2) = 2$ et $\operatorname{Cov}(X, X^2) = 0$ pour une loi normale centrée réduite.
+4. **(Calcul)** Avec une hétéroscédasticité de 2, combien de fois l'écart-type des erreurs est-il plus grand au maximum de $X$ qu'au minimum?
+5. **(App)** Ajoutez 5 observations perturbées (graine 42). Repérez-les dans le nuage en survolant les points. Les voyez-vous toutes?
+6. **(Réflexion)** Pourquoi l'application ne calcule-t-elle pas de $R^2$ de population en présence d'hétéroscédasticité?
+
+::: {.callout-tip collapse="true" title="Réponses du laboratoire"}
+1. Avec $X$ normale, $R^2$ diminue à chaque pas, de `r nb(ref$res$r2)` à `r nb(scenario(courb = 1)$res$r2)` : la parabole symétrique n'a presque pas de tendance linéaire. Avec $X$ uniforme sur 0 à 10, $R^2$ bondit à `r nb(scenario(dist = "Uniforme", par1 = 0, par2 = 10, courb = 0.2)$res$r2)` dès une courbure de 0,2, puis reste stable : la courbure domine alors le bruit, et la branche croissante de la parabole est presque une droite.
+2. Aux deux extrémités, où la parabole remonte, la droite sous-estime $Y$; au centre, elle le surestime.
+3. $\operatorname{Var}(0{,}5X + 0{,}5X^2) = 0{,}25 \times 1 + 0{,}25 \times 2 + 0 = 0{,}75$. Donc $\eta^2 = 0{,}75/(0{,}75 + 1) \approx 0{,}429$, la valeur affichée par l'application (`r nb(courb_norm$pop$eta2)`).
+4. $1 + 3 \times 2 = 7$ fois.
+5. Seules les observations 88 et 61, dont les perturbations sont les plus fortes (`r nb(diff_pert[88], 2)` et `r nb(diff_pert[61], 2)`), ressortent nettement. L'observation 97 n'a été déplacée que de `r nb(diff_pert[97], 2)` : elle est perturbée, mais indiscernable des autres.
+6. L'écart-type des erreurs dépend de la position de $X$ entre le minimum et le maximum **observés**. Ces bornes changent avec l'échantillon : la variance des erreurs, et donc le $R^2$ de population, n'est pas une constante du mécanisme.
+:::
+
+::: {.callout-important title="À retenir"}
+- Le modèle générateur est connu : $Y = \beta_0 + \beta_1 X + cX^2 + \varepsilon$, avec une erreur dont on règle l'écart-type, sa variation selon $X$ et sa forme.
+- La courbure peut faire baisser ou monter $R^2$ selon la position de $X$; elle rend la droite inadéquate dans les deux cas.
+- Avec une courbure, $\rho^2$ (meilleure droite) est inférieur à $\eta^2$ (relation vraie) : l'écart mesure ce que la droite laisse échapper.
+- La graine fige les tirages de base : on change un réglage à la fois pour en isoler l'effet.
+:::
+
+## Quiz
+
+1. Le modèle ajusté par l'application est :
+   a) $\hat Y = b_0 + b_1 X + b_2 X^2$; b) $\hat Y = b_0 + b_1 X$; c) il dépend des réglages.
+2. Avec une hétéroscédasticité de 1, l'écart-type des erreurs au maximum de $X$ vaut :
+   a) $\sigma$; b) $2\sigma$; c) $4\sigma$.
+3. Avec $X$ normale centrée, une forte courbure produit :
+   a) un $R^2$ élevé; b) un $R^2$ faible malgré une relation forte; c) un $R^2$ inchangé.
+4. L'encadré **Dans la population simulée** n'apparaît pas lorsque :
+   a) une courbure est introduite; b) des observations sont perturbées; c) $N$ dépasse 200.
+5. On change la pente sans toucher à la graine. Les erreurs de base de l'échantillon :
+   a) sont les mêmes; b) sont retirées; c) changent toutes.
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **b.** La droite est toujours ajustée sans terme en $X^2$.
+2. **c.** $1 + 3 \times 1 = 4$.
+3. **b.** La parabole symétrique n'a presque pas de tendance linéaire.
+4. **b.** La variance des erreurs dépend alors de l'échantillon (de même avec l'hétéroscédasticité).
+5. **a.** Les tirages de base ne dépendent que de la graine, de $N$ et de la loi de $X$.
+:::

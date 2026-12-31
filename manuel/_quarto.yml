@@ -1,0 +1,78 @@
+project:
+  type: book
+  output-dir: _book
+
+book:
+  sidebar:
+    header: "[🖥️ Ouvrir l’application](https://shiny.dcstats.org/QualFit/){.lien-app target=\"_blank\" style=\"display: inline-block; font-size: 1.05rem; font-weight: 600; line-height: 1.4; padding: .45rem .8rem; border-radius: .4rem; background: #0a58ca; color: #fff; text-decoration: none;\"}"
+  title: "QualFit"
+  subtitle: "Qualité d’ajustement en régression linéaire"
+  author: "Daniel Coulombe"
+  date: "2026-10-29"
+  date-format: "MMMM YYYY"
+  chapters:
+    - index.qmd
+    - 01_r2_anscombe.qmd
+    - 02_galerie_cannonball.qmd
+    - 03_simulation.qmd
+    - 04_diagnostics.qmd
+    - 05_interpretation.qmd
+    - 06_repetitions.qmd
+    - 07_parcours_demonstration.qmd
+  appendices:
+    - glossaire.qmd
+    - references.qmd
+  downloads:
+    - pdf
+    - epub
+
+bibliography: references.bib
+lang: fr
+
+crossref:
+  fig-title: "Figure"
+  tbl-title: "Tableau"
+  fig-prefix: "Figure"
+  tbl-prefix: "Tableau"
+
+filters:
+  - outils/emoji-pdf.lua
+
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-location: right
+    toc-title: "Table des matières"
+    number-sections: true
+    smooth-scroll: true
+    link-external-newwindow: true
+    fig-cap-location: bottom
+
+  pdf:
+    documentclass: scrreprt
+    pdf-engine: lualatex
+    toc: true
+    toc-title: "Table des matières"
+    number-sections: true
+    include-before-body: cover.tex
+    include-in-header: preamble.tex
+    fig-pos: "H"
+    geometry:
+      - top=25mm
+      - bottom=25mm
+      - left=28mm
+      - right=28mm
+
+  epub:
+    number-sections: true
+    cover-image: cover.png
+    toc: true
+    toc-depth: 2
+    toc-title: "Table des matières"
+
+execute:
+  echo: false
+  warning: false
+  message: false
+  freeze: auto

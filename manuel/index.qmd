@@ -1,0 +1,82 @@
+# Préface {.unnumbered}
+
+**Application** : [shiny.dcstats.org/QualFit](https://shiny.dcstats.org/QualFit/){target="_blank"}
+
+::: {.content-visible when-format="html"}
+
+![](cover.png){fig-align="center" width="78%"}
+
+:::
+
+```{r}
+#| include: false
+source("_common.R")
+```
+
+
+**QualFit** est une application de démonstration consacrée à une idée simple mais importante : le coefficient de détermination $R^2$ ne suffit pas pour juger de l'adéquation d'un modèle de régression linéaire. $R^2$ indique la proportion de la variabilité de $Y$ dont rend compte le modèle ajusté. Il ne permet pas, à lui seul, de savoir si la forme du modèle est adéquate, si la variance des résidus est constante, si leur distribution convient à l'inférence ou si quelques observations exercent une influence démesurée.
+
+::: {.callout-important title="Idée centrale"}
+Un $R^2$ élevé ne garantit pas qu'un modèle est adéquat, et un $R^2$ faible ne signifie pas qu'il est inadéquat. La qualité de l'ajustement s'examine à partir des écarts entre les observations et le modèle, ainsi que des diagnostics portant sur les résidus.
+:::
+
+## Ce que permet l'application
+
+L'application comprend trois onglets principaux.
+
+- **Introduction** rappelle ce que mesure $R^2$, présente le quartet d'Anscombe et résume les situations où $R^2$ trompe.
+- **Galerie cannonball** affiche 16 nuages de points qui ont tous **exactement la même corrélation**, mais qui reposent sur des mécanismes très différents. Une case permet de révéler le mécanisme de chaque nuage.
+- **Simulation** permet de fabriquer un échantillon à partir d'un modèle connu, puis d'y introduire volontairement une courbure, de l'hétéroscédasticité, des erreurs à queues lourdes ou asymétriques, ou des observations perturbées. Quatre sous-onglets suivent :
+  - **Modèle ajusté** : la droite, $R^2$, le RMSE et le $R^2$ de la population simulée;
+  - **Postulats** : résidus, QQ-plot, tests formels et distance de Cook;
+  - **Interprétation** : un texte qui relie les résultats;
+  - **Répétitions** : la même expérience sur des centaines de nouveaux échantillons.
+
+L'avantage d'une simulation est que **la vérité est connue**. On sait ce qu'on a introduit dans les données; on peut donc vérifier si les diagnostics le détectent, et à quelle fréquence. Cette double lecture, *ce qui a été simulé* et *ce qui a été détecté*, traverse tout le manuel.
+
+## Organisation du manuel
+
+Les chapitres suivent l'ordre de l'application.
+
+| Chapitre | Onglet de l'application | Question traitée |
+|:--|:--|:--|
+| 1. Ce que mesure $R^2$ | Introduction | Que dit $R^2$, et que ne dit-il pas? |
+| 2. La galerie cannonball | Galerie cannonball | Une même corrélation peut-elle cacher des structures différentes? |
+| 3. Simuler un modèle | Simulation › Modèle ajusté | Comment chaque réglage modifie-t-il les données, $R^2$ et le RMSE? |
+| 4. Diagnostiquer l'ajustement | Simulation › Postulats | Comment lire les résidus, le QQ-plot, les tests et la distance de Cook? |
+| 5. Interpréter les résultats | Simulation › Interprétation | Comment relier les indices dans une conclusion prudente? |
+| 6. Répéter l'expérience | Simulation › Répétitions | Que valent un test significatif et un test non significatif? |
+| 7. Parcours de démonstration | Toute l'application | Comment enchaîner les démonstrations en classe? |
+
+: Correspondance entre les chapitres et l'application {#tbl-plan}
+
+Un glossaire et la liste des références complètent le manuel.
+
+## Comment lire chaque chapitre
+
+Chaque chapitre suit la même structure :
+
+- un encadré **Objectifs d'apprentissage** et un encadré **Idée centrale**;
+- des figures explicatives, produites avec le moteur de calcul de l'application, et des captures d'écran;
+- des encadrés **Dans l'application**, qui donnent le chemin exact des onglets et des réglages;
+- un **Laboratoire** d'exercices, dont les réponses sont repliées;
+- un encadré **À retenir** et un court **quiz**, lui aussi à réponses repliées.
+
+Les exercices sont étiquetés **(App)** lorsqu'ils se font dans l'application, **(Calcul)** lorsqu'ils demandent un calcul à la main à partir des formules du chapitre, et **(Réflexion)** lorsqu'ils portent sur le raisonnement.
+
+## Le jeu « fil rouge »
+
+Tous les nombres cités dans le manuel sont calculés par le moteur de l'application. Ils correspondent donc exactement à ce que vous verrez à l'écran avec les mêmes réglages.
+
+Le point de départ est le **modèle de référence** de l'application. Ce sont les réglages présents à l'ouverture de l'onglet Simulation :
+
+- $X$ suit une loi normale de moyenne 0 et d'écart-type 1;
+- $N = 100$ et la graine vaut 42;
+- l'intercept vaut 0, la pente 0,5 et le niveau de bruit 1;
+- aucune violation n'est introduite.
+
+Avec ces réglages, la droite ajustée est $\hat Y = `r nbm(ref$res$coefs[1, 1])` + `r nbm(ref$res$coefs[2, 1])`X$, avec $R^2$ = `r nb(ref$res$r2, 4)` et RMSE = `r nb(ref$res$rmse, 4)`. Chaque démonstration du manuel modifie **un seul réglage** à partir de ce modèle de référence, en gardant la graine 42.
+
+::: {.callout-note title="Conventions"}
+Les nombres sont écrits avec la virgule décimale, comme dans l'application. Les tests sont lus au seuil de 5 %, et la distance de Cook est comparée au repère indicatif $4/N$. Les valeurs $p$ inférieures à 0,001 sont notées « $p$ < 0,001 ».
+:::

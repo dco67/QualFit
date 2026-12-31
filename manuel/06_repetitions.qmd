@@ -1,0 +1,192 @@
+---
+title: "Répéter l'expérience"
+---
+
+```{r}
+#| include: false
+source("_common.R")
+# Mêmes conventions que le sous-onglet Répétitions : 200 échantillons,
+# graines 43 à 242 (graine de la barre latérale = 42).
+R_REP <- 200
+rep_sc <- function(...) {
+  pr <- utils::modifyList(PARAMS_DEFAUT, list(...))
+  repliquer_simulation(pr, R = R_REP, graine0 = GRAINE)
+}
+taux <- function(p) mean(p < .05)
+t_ref    <- rep_sc()
+t_het1   <- rep_sc(hetero = 1)
+t_het50  <- rep_sc(hetero = 1, n = 50)
+t_het200 <- rep_sc(hetero = 1, n = 200)
+t_courb  <- rep_sc(courb = 0.1)
+t_courbn <- rep_sc(courb = 0.5)
+t_df5    <- rep_sc(df_err = 5)
+t_asym   <- rep_sc(asymetrie = 1)
+t_pert   <- rep_sc(n_outliers = 3)
+et_mc <- sqrt(0.05 * 0.95 / R_REP)
+```
+
+::: {.callout-tip title="Objectifs d'apprentissage"}
+À la fin de ce chapitre, vous serez capable :
+
+- d'expliquer ce que mesure le taux de rejet d'un test sur des échantillons répétés;
+- de distinguer **taux de fausses alertes** et **puissance**;
+- de décrire comment la puissance dépend de l'intensité du défaut et de $N$;
+- d'utiliser la distribution de $R^2$ pour situer un échantillon.
+:::
+
+::: {.callout-important title="Idée centrale"}
+Un seul échantillon ne permet pas de juger un test. En répétant la même expérience des centaines de fois, on voit ce qu'un test fait **en moyenne** : il sonne environ une fois sur vingt quand rien n'a été introduit, et il ne sonne qu'**une partie du temps** quand un défaut est présent.
+:::
+
+## Le principe
+
+Le sous-onglet **Répétitions** tire de nombreux nouveaux échantillons avec **exactement les mêmes réglages** que la barre latérale. Seule la graine change : l'échantillon $k$ utilise la graine de la barre latérale plus $k$. Pour chaque échantillon, il ajuste la droite, applique les trois tests et compte les observations au-dessus de $4/N$. Il rapporte ensuite :
+
+- pour chaque test, le **pourcentage d'échantillons où il est significatif** au seuil de 5 %;
+- la moyenne, le 5^e^ et le 95^e^ centile de $R^2$, et le $R^2$ de la meilleure droite dans la population;
+- la pente estimée moyenne, à comparer à la pente simulée $\beta_1$;
+- le nombre moyen d'observations au-dessus du repère de Cook.
+
+Un histogramme montre la distribution de $R^2$. Un trait rouge y marque le $R^2$ de l'échantillon affiché et des tirets verts le $R^2$ de population.
+
+::: {.callout-note title="🖥️ Dans l'application"}
+Onglet **Simulation** › sous-onglet **Répétitions**. Choisissez le **Nombre d'échantillons** (50 à 500, 200 par défaut), puis cliquez sur **Lancer les répétitions**. Les résultats ne se mettent pas à jour seuls : après un changement de réglage, cliquez de nouveau sur le bouton. Avec 200 échantillons, le calcul prend quelques secondes.
+:::
+
+## Le modèle de référence : le taux de fausses alertes
+
+Sans aucune violation, un test au seuil de 5 % devrait être significatif dans environ 5 % des échantillons. C'est le **taux de fausses alertes**, aussi appelé erreur de type I. Sur 200 échantillons du modèle de référence (@fig-app-rep-ref), on obtient :
+
+- RESET : `r pct(taux(t_ref$reset_p))`;
+- Shapiro-Wilk : `r pct(taux(t_ref$sw_p))`;
+- Breusch-Pagan : `r pct(taux(t_ref$bp_p))`.
+
+![Le sous-onglet Répétitions pour le modèle de référence (200 échantillons)](images/app-repetitions-reference.png){#fig-app-rep-ref width="100%"}
+
+Ces taux ne valent pas exactement 5 % : ils sont eux-mêmes estimés sur 200 échantillons seulement. Leur erreur type est d'environ $\sqrt{0{,}05 \times 0{,}95 / 200}$ = `r pct(et_mc)`. Des taux entre 2 % et 8 % sont donc tout à fait compatibles avec 5 %. L'application en tient compte : elle ne signale un taux « nettement au-delà de 5 % » que s'il dépasse 5 % de plus de trois erreurs types, soit `r pct(0.05 + 3 * et_mc)` avec 200 échantillons.
+
+Le même tableau confirme deux résultats des chapitres précédents.
+
+- **La distribution de $R^2$ est large.** Avec $N$ = 100, $R^2$ varie de `r nb(quantile(t_ref$r2, .05))` à `r nb(quantile(t_ref$r2, .95))` d'un échantillon à l'autre (5^e^ et 95^e^ centiles), autour d'une moyenne de `r nb(mean(t_ref$r2))`, proche de la valeur de population `r nb(ref$pop$rho2)`. L'échantillon de la graine 42 ($R^2$ = `r nb(ref$res$r2)`) est un tirage plutôt favorable, sans plus.
+- **Le repère de Cook est dépassé en moyenne par `r nb(mean(t_ref$n_cook), 1)` observations sur 100**, sans aucune perturbation.
+
+## Une caractéristique introduite : la puissance
+
+Quand un défaut est introduit, le taux de rejet du test correspondant devient sa **puissance** : la probabilité de détecter ce défaut, dans ces conditions précises. @tbl-rep-scenarios résume plusieurs scénarios, toujours sur 200 échantillons de $N$ = 100.
+
+```{r}
+#| label: tbl-rep-scenarios
+#| tbl-cap: "Pourcentage d'échantillons où chaque test est significatif (200 échantillons, graines 43 à 242). En gras : le test qui vise le défaut introduit."
+ligne <- function(nom, t, vise) {
+  v <- c(RESET = taux(t$reset_p), `Shapiro-Wilk` = taux(t$sw_p), `Breusch-Pagan` = taux(t$bp_p))
+  txt <- sapply(names(v), function(k) { s <- pct(v[k]); if (k %in% vise) paste0("**", s, "**") else s })
+  data.frame(Scénario = nom, t(txt), `R² moyen` = nb(mean(t$r2)), check.names = FALSE)
+}
+tab <- rbind(
+  ligne("Référence (aucun défaut)", t_ref, character(0)),
+  ligne("Courbure 0,1", t_courb, "RESET"),
+  ligne("Courbure 0,5", t_courbn, "RESET"),
+  ligne("Hétéroscédasticité 1", t_het1, "Breusch-Pagan"),
+  ligne("Queues lourdes (df = 5)", t_df5, "Shapiro-Wilk"),
+  ligne("Asymétrie 1", t_asym, "Shapiro-Wilk"),
+  ligne("3 observations perturbées", t_pert, "Shapiro-Wilk")
+)
+knitr::kable(tab, align = "lcccc", row.names = FALSE)
+```
+
+Plusieurs leçons s'en dégagent.
+
+- **La puissance dépend de l'intensité du défaut.** Une courbure de 0,1 n'est détectée par RESET que dans `r pct(taux(t_courb$reset_p))` des échantillons; une courbure de 0,5 l'est presque toujours (`r pct(taux(t_courbn$reset_p))`).
+- **Certains défauts sont difficiles à détecter.** Une asymétrie de 1 ne fait réagir Shapiro-Wilk que dans `r pct(taux(t_asym$sw_p))` des échantillons. Dans plus de quatre cas sur cinq, un test non significatif accompagne donc un défaut bien réel.
+- **Les tests réagissent à d'autres défauts que le leur.** Avec une courbure de 0,5, Shapiro-Wilk est significatif dans `r pct(taux(t_courbn$sw_p))` des échantillons et Breusch-Pagan dans `r pct(taux(t_courbn$bp_p))`, alors que les erreurs sont normales et de variance constante. Avec une hétéroscédasticité de 1, Shapiro-Wilk monte à `r pct(taux(t_het1$sw_p))` : les résidus de variances différentes, mis ensemble, n'ont plus une distribution normale.
+
+![Répétitions avec une hétéroscédasticité de 1 : Breusch-Pagan détecte le défaut dans 86 % des échantillons](images/app-repetitions-hetero.png){#fig-app-rep-het width="100%"}
+
+## L'effet de $N$
+
+La puissance d'un test augmente avec la taille de l'échantillon. Pour une hétéroscédasticité de 1, Breusch-Pagan est significatif dans :
+
+- `r pct(taux(t_het50$bp_p))` des échantillons avec $N$ = 50;
+- `r pct(taux(t_het1$bp_p))` avec $N$ = 100;
+- `r pct(taux(t_het200$bp_p))` avec $N$ = 200.
+
+Le résultat du chapitre 5 prend ici tout son sens : avec $N$ = 50, la graine 42 tombait dans la moitié des échantillons où le défaut est manqué. @fig-puissance trace les courbes de puissance complètes de RESET et de Breusch-Pagan.
+
+```{r}
+#| label: fig-puissance
+#| fig-cap: "Courbes de puissance (200 échantillons par point, graines 43 à 242). À intensité nulle, la courbe donne le taux de fausses alertes, près de 5 %."
+#| fig-height: 4.2
+#| fig-width: 8
+grille <- expand.grid(intensite = c(0, 0.25, 0.5, 0.75, 1), n = c(30, 100, 300))
+p_bp_c <- mapply(function(h, n) taux(rep_sc(hetero = h, n = n)$bp_p), grille$intensite, grille$n)
+grille2 <- expand.grid(intensite = c(0, 0.05, 0.1, 0.15, 0.2), n = c(30, 100, 300))
+p_re_c <- mapply(function(c, n) taux(rep_sc(courb = c, n = n)$reset_p), grille2$intensite, grille2$n)
+dp <- rbind(data.frame(grille, taux = p_bp_c, test = "Breusch-Pagan selon l'hétéroscédasticité"),
+            data.frame(grille2, taux = p_re_c, test = "RESET selon la courbure"))
+dp$N <- factor(paste("N =", dp$n), levels = paste("N =", c(30, 100, 300)))
+ggplot(dp, aes(intensite, taux, colour = N)) +
+  geom_hline(yintercept = 0.05, linetype = "dotted", colour = "grey40") +
+  geom_line(linewidth = 0.9) + geom_point(size = 1.8) +
+  facet_wrap(~test, scales = "free_x") +
+  scale_y_continuous(labels = function(x) paste0(virgule(100 * x), " %"), limits = c(0, 1)) +
+  scale_x_continuous(labels = virgule) +
+  scale_colour_manual(values = c("#E67E22", COUL_POINTS, "#2C3E50")) +
+  labs(x = "Intensité du défaut", y = "Échantillons significatifs", colour = NULL) +
+  theme(legend.position = "bottom")
+```
+
+L'effet de $N$ joue dans les deux sens. Avec un petit échantillon, un défaut important peut passer inaperçu. Avec un très grand échantillon, un écart minime, sans conséquence pratique, devient significatif. La valeur $p$ ne mesure pas l'importance d'un défaut : il faut la lire avec les graphiques.
+
+## La pente estimée et la courbure
+
+Le tableau des répétitions indique aussi la **pente estimée moyenne**. Sans courbure, elle est proche de la pente simulée : `r nb(mean(t_ref$b1))` pour $\beta_1$ = 0,5 dans le modèle de référence. La droite des MCO estime alors sans biais la pente de la relation.
+
+Avec une courbure et $X$ normale centrée, la meilleure droite de la population garde la pente $\beta_1$, car $X$ et $X^2$ ne sont pas corrélés : la moyenne observée reste `r nb(mean(t_courbn$b1))`. Mais avec $X$ uniforme entre 0 et 10, la meilleure droite a une pente bien plus forte que $\beta_1$, car elle doit suivre la branche croissante de la parabole. La pente estimée ne décrit alors plus le paramètre $\beta_1$ du mécanisme : elle résume la tendance linéaire d'une relation courbe.
+
+::: {.callout-warning title="Erreurs fréquentes"}
+- Lire un taux de 7 % sur 200 échantillons comme un test « défaillant » : l'erreur Monte-Carlo est d'environ 1,5 point.
+- Confondre la puissance (un défaut est présent) et le taux de fausses alertes (aucun défaut).
+- Oublier de relancer les répétitions après avoir changé un réglage.
+- Conclure qu'un test est inutile parce que sa puissance est faible pour un petit défaut : c'est le défaut qui est petit.
+:::
+
+## Laboratoire
+
+1. **(App)** Avec le modèle de référence, lancez 500 répétitions. Les trois taux sont-ils plus proches de 5 % qu'avec 200? Pourquoi?
+2. **(Calcul)** Calculez l'erreur type Monte-Carlo d'un taux de 5 % estimé sur 500 échantillons, puis le seuil « nettement au-delà de 5 % » qu'utiliserait l'application.
+3. **(App)** Réglez une asymétrie de 2,5 et comparez les taux de Shapiro-Wilk pour $N$ = 50, 100 et 300. Décrivez l'évolution.
+4. **(App)** Réglez $X$ uniforme entre 0 et 10 et une courbure de 0,5, puis lancez les répétitions. Comparez la pente estimée moyenne à $\beta_1$ = 0,5.
+5. **(Réflexion)** Un collègue affirme : « Shapiro-Wilk n'est pas significatif, donc mes erreurs sont normales. » À l'aide du @tbl-rep-scenarios, répondez-lui.
+
+::: {.callout-tip collapse="true" title="Réponses du laboratoire"}
+1. En général oui, mais pas forcément pour chaque test : l'erreur Monte-Carlo diminue avec le nombre d'échantillons, sans s'annuler. Le taux estimé se rapproche du vrai taux du test, qui vaut environ 5 % lorsque les conditions du test sont réunies.
+2. $\sqrt{0{,}05 \times 0{,}95/500} \approx 0{,}0097$, soit environ 1 point. Le seuil vaut $5 + 3 \times 0{,}97 \approx 7{,}9$ %.
+3. Le taux augmente nettement avec $N$ : environ 43 % des échantillons pour $N$ = 50, 75 % pour $N$ = 100 et la totalité pour $N$ = 300 (graines 43 à 242). Un même degré d'asymétrie est de plus en plus souvent détecté.
+4. La pente moyenne est proche de `r nb(courb_unif$res$coefs[2, 1], 1)` (`r nb(courb_unif$res$coefs[2, 1])` pour la graine 42), dix fois plus forte que $\beta_1$ : la droite suit la parabole $0{,}5X + 0{,}5X^2$ sur l'intervalle 0 à 10, dont la pente moyenne est bien plus forte que 0,5.
+5. Avec une asymétrie de 1 et $N$ = 100, Shapiro-Wilk n'est significatif que dans `r pct(taux(t_asym$sw_p))` des échantillons. Un test non significatif est donc compatible avec des erreurs asymétriques : il ne prouve pas la normalité. Le QQ-plot et la connaissance du domaine doivent compléter le test.
+:::
+
+::: {.callout-important title="À retenir"}
+- Sans défaut, chaque test est significatif dans environ 5 % des échantillons : un test significatif isolé peut être une fausse alerte.
+- Avec un défaut, le taux de rejet est la puissance : il dépend de l'intensité du défaut et de $N$, et peut être faible.
+- Un test non significatif ne prouve pas que le postulat est respecté.
+- $R^2$ varie beaucoup d'un échantillon à l'autre; la valeur de population en est le centre, pas une borne.
+:::
+
+## Quiz
+
+1. Sans aucune violation, sur 200 échantillons, on s'attend à ce que RESET soit significatif dans environ :
+   a) 0 échantillon; b) 10 échantillons; c) 100 échantillons.
+2. Le taux de rejet d'un test quand le défaut qu'il vise est présent s'appelle :
+   a) le seuil; b) la puissance; c) le taux de fausses alertes.
+3. Quand $N$ augmente, à défaut égal, la puissance :
+   a) augmente; b) diminue; c) ne change pas.
+4. Avec une hétéroscédasticité de 1, Shapiro-Wilk est significatif dans environ 12 % des échantillons. Cela montre que :
+   a) les erreurs simulées ne sont pas normales; b) un test peut réagir à un autre défaut que le sien; c) l'application se trompe.
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **b.** 5 % de 200.
+2. **b.**
+3. **a.** Voir @fig-puissance.
+4. **b.** Les erreurs de base sont normales, mais leurs variances diffèrent : réunis, les résidus n'ont plus une distribution normale.
+:::

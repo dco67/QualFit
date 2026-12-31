@@ -1,0 +1,244 @@
+---
+title: "Ce que mesure $R^2$"
+---
+
+```{r}
+#| include: false
+source("_common.R")
+f_ref  <- ref$res$fit
+y_ref  <- ref$dat$Y
+sc_tot <- sum((y_ref - mean(y_ref))^2)
+sc_res <- sum(residuals(f_ref)^2)
+sc_reg <- sc_tot - sc_res
+an <- datasets::anscombe
+stats_an <- lapply(1:4, function(i) {
+  x <- an[[paste0("x", i)]]; y <- an[[paste0("y", i)]]; f <- lm(y ~ x)
+  list(mx = mean(x), vx = var(x), my = mean(y), vy = var(y), r = cor(x, y),
+       b0 = coef(f)[1], b1 = coef(f)[2], r2 = summary(f)$r.squared)
+})
+```
+
+::: {.callout-tip title="Objectifs d'apprentissage"}
+À la fin de ce chapitre, vous serez capable :
+
+- de définir $R^2$ à partir de la décomposition de la variabilité de $Y$;
+- de distinguer $R^2$, $R^2$ ajusté et RMSE;
+- d'expliquer pourquoi $R^2$ dépend de l'étendue de $X$ et du bruit, et non seulement de la qualité du modèle;
+- d'utiliser le quartet d'Anscombe pour montrer qu'un même $R^2$ peut cacher des structures très différentes.
+:::
+
+::: {.callout-important title="Idée centrale"}
+$R^2$ mesure **la part de la variabilité observée de $Y$ que la droite prend en compte**. C'est une proportion, pas un verdict : elle ne dit rien de la forme de la relation, de la constance de la variance, de la normalité des erreurs ni de l'influence de quelques points.
+:::
+
+## Décomposer la variabilité de $Y$
+
+Une régression linéaire simple ajuste la droite $\hat Y_i = b_0 + b_1 X_i$ par la méthode des moindres carrés ordinaires (MCO) : la droite retenue est celle qui rend minimale la somme des carrés des **résidus** $e_i = Y_i - \hat Y_i$.
+
+L'écart de chaque observation à la moyenne $\bar Y$ se décompose en deux morceaux :
+
+$$
+\underbrace{Y_i - \bar Y}_{\text{écart total}} \;=\; \underbrace{\hat Y_i - \bar Y}_{\text{part de la droite}} \;+\; \underbrace{Y_i - \hat Y_i}_{\text{résidu}}.
+$$
+
+Avec les MCO, la même décomposition vaut pour les **sommes des carrés** (SC) :
+
+$$
+SC_{\text{totale}} = SC_{\text{régression}} + SC_{\text{résiduelle}},
+\qquad
+R^2 = \frac{SC_{\text{régression}}}{SC_{\text{totale}}} = 1 - \frac{SC_{\text{résiduelle}}}{SC_{\text{totale}}}.
+$$
+
+@fig-decomposition illustre cette décomposition sur le modèle de référence (graine 42). Pour ces données, $SC_{\text{totale}}$ = `r nb(sc_tot, 2)`, $SC_{\text{régression}}$ = `r nb(sc_reg, 2)` et $SC_{\text{résiduelle}}$ = `r nb(sc_res, 2)`. On obtient donc $R^2$ = `r nb(sc_reg, 2)` / `r nb(sc_tot, 2)` = `r nb(ref$res$r2, 4)` : la droite prend en compte `r pct(ref$res$r2)` de la variabilité de $Y$. En régression simple, $R^2$ est aussi le carré de la corrélation entre $X$ et $Y$.
+
+```{r}
+#| label: fig-decomposition
+#| fig-cap: "Décomposition de l'écart à la moyenne pour trois observations du modèle de référence. Le segment vert est la part prise en compte par la droite, le segment rouge est le résidu."
+#| fig-height: 4.4
+d <- ref$dat
+d$aj <- fitted(f_ref)
+choix <- c(which.max(d$Y), which.min(d$Y), which.max(d$X))
+ggplot(d, aes(X, Y)) +
+  geom_point(colour = "grey70", size = 1.6) +
+  geom_hline(yintercept = mean(d$Y), linetype = "dotted", colour = "grey30") +
+  geom_abline(intercept = coef(f_ref)[1], slope = coef(f_ref)[2], colour = COUL_DROITE, linewidth = 0.9) +
+  geom_segment(data = d[choix, ], aes(x = X, xend = X, y = mean(d$Y), yend = aj),
+               colour = COUL_VRAIE, linewidth = 1.3) +
+  geom_segment(data = d[choix, ], aes(x = X + 0.04, xend = X + 0.04, y = aj, yend = Y),
+               colour = COUL_DROITE, linewidth = 1.3) +
+  geom_point(data = d[choix, ], colour = COUL_POINTS, size = 2.8) +
+  annotate("text", x = min(d$X), y = mean(d$Y), label = "moyenne de Y", vjust = -0.6, hjust = 0,
+           size = 3.3, colour = "grey30") +
+  axes_fr() +
+  labs(title = "Modèle de référence (N = 100, graine 42)",
+       subtitle = paste0("R² = ", nb(ref$res$r2, 4)))
+```
+
+## $R^2$, $R^2$ ajusté et RMSE
+
+L'onglet **Modèle ajusté** affiche trois indices voisins qu'il ne faut pas confondre.
+
+- **$R^2$** est la proportion de variabilité prise en compte. Il n'a pas d'unité.
+- **$R^2$ ajusté** corrige $R^2$ pour le nombre de paramètres estimés : $R^2_{aj} = 1 - (1 - R^2)\,\dfrac{N - 1}{N - 2}$ en régression simple. Avec $N$ = 100, la correction est faible : `r nb(ref$res$r2, 4)` devient `r nb(ref$res$r2_adj, 4)`.
+- **Le RMSE** (racine de l'erreur quadratique moyenne) mesure la taille typique des résidus, **dans l'unité de $Y$** :
+
+$$
+\text{RMSE} = \sqrt{\frac{1}{N}\sum_{i=1}^{N}(Y_i - \hat Y_i)^2} = \sqrt{\frac{SC_{\text{résiduelle}}}{N}}.
+$$
+
+QualFit divise par $N$. Le RMSE de l'application n'est donc pas l'écart-type résiduel $\hat\sigma = \sqrt{SC_{\text{résiduelle}}/(N-2)}$ que rapportent les logiciels de régression. Pour le modèle de référence, RMSE = `r nb(ref$res$rmse, 4)` et $\hat\sigma$ = `r nb(ref$res$sigma, 4)`. C'est aussi un indice calculé sur les données qui ont servi à ajuster la droite : il ne dit pas comment la droite prédirait de nouvelles observations.
+
+$R^2$ et RMSE répondent à deux questions différentes. $R^2$ demande *quelle part de la variabilité de $Y$ la droite explique-t-elle?* Le RMSE demande *de combien la droite se trompe-t-elle, en moyenne quadratique?*
+
+## Ce que $R^2$ ne dit pas
+
+Parce qu'il est une **proportion**, $R^2$ dépend autant de la variabilité de $X$ et du bruit que de la qualité du modèle. Deux démonstrations le montrent, à partir du modèle de référence.
+
+**Restreindre l'étendue de $X$.** Passons l'écart-type de $X$ de 1 à 0,5, sans rien changer d'autre. Les erreurs simulées sont exactement les mêmes : le RMSE reste `r nb(sigx05$res$rmse, 4)`, et les trois tests de l'onglet Postulats donnent des résultats identiques. Pourtant, $R^2$ tombe de `r nb(ref$res$r2)` à `r nb(sigx05$res$r2)` (@fig-etendue). Le modèle n'est pas moins bon; il y a simplement moins de variabilité de $Y$ à expliquer.
+
+**Augmenter le bruit.** Si le niveau de bruit passe de 1 à 3, $R^2$ tombe à `r nb(bruit3$res$r2)` et le RMSE monte à `r nb(bruit3$res$rmse)`. Les tests RESET, Shapiro-Wilk et Breusch-Pagan donnent toutefois **exactement** les mêmes valeurs $p$ qu'avec un bruit de 1. Multiplier le bruit multiplie tous les résidus par la même constante, ce qui ne change ni leur forme ni leur structure.
+
+```{r}
+#| label: fig-etendue
+#| fig-cap: "Même pente, mêmes erreurs simulées : seule l'étendue de X change. R² diminue alors que la qualité du modèle est identique. Les axes sont communs aux deux panneaux."
+#| fig-height: 3.8
+dd <- rbind(data.frame(ref$dat, cas = paste0("Écart-type de X = 1 — R² = ", nb(ref$res$r2))),
+            data.frame(sigx05$dat, cas = paste0("Écart-type de X = 0,5 — R² = ", nb(sigx05$res$r2))))
+dd$cas <- factor(dd$cas, levels = unique(dd$cas))
+ggplot(dd, aes(X, Y)) +
+  geom_point(colour = COUL_POINTS, alpha = 0.7, size = 1.5) +
+  geom_smooth(method = "lm", se = FALSE, colour = COUL_DROITE, formula = y ~ x) +
+  facet_wrap(~cas) + axes_fr() + labs(x = "X", y = "Y")
+```
+
+Dans la population simulée, ces valeurs ont une cible connue. Sans courbure, le $R^2$ de la meilleure droite vaut
+
+$$
+\rho^2 = \frac{\beta_1^2\,\sigma_X^2}{\beta_1^2\,\sigma_X^2 + \sigma^2},
+$$
+
+où $\sigma_X^2$ est la variance de $X$ et $\sigma^2$ celle des erreurs. Avec les réglages par défaut ($\beta_1 = 0{,}5$, $\sigma_X = 1$, $\sigma = 1$), $\rho^2 = 0{,}25/1{,}25 =$ `r nb(ref$pop$rho2)`. L'application affiche cette valeur dans l'encadré **Dans la population simulée**. L'échantillon de la graine 42 donne `r nb(ref$res$r2)` : un $R^2$ observé fluctue d'un échantillon à l'autre, comme toute statistique (chapitre 6).
+
+À l'inverse, $R^2$ ne détecte pas :
+
+- une **forme inadéquate** : une relation courbe peut donner un $R^2$ élevé ou faible (chapitre 3);
+- une **variance non constante** des erreurs;
+- des **erreurs non normales**, à queues lourdes ou asymétriques;
+- quelques **observations influentes** qui tirent la droite;
+- la **capacité prédictive** sur de nouvelles données.
+
+## Le quartet d'Anscombe
+
+@anscombe1973 a construit quatre jeux de 11 observations qui partagent presque exactement les mêmes statistiques sommaires (@tbl-anscombe) :
+
+```{r}
+#| label: tbl-anscombe
+#| tbl-cap: "Statistiques sommaires des quatre jeux du quartet d'Anscombe"
+tab <- data.frame(
+  Jeu = c("I", "II", "III", "IV"),
+  `Moyenne de X` = sapply(stats_an, function(s) nb(s$mx, 1)),
+  `Variance de X` = sapply(stats_an, function(s) nb(s$vx, 1)),
+  `Moyenne de Y` = sapply(stats_an, function(s) nb(s$my, 2)),
+  `Variance de Y` = sapply(stats_an, function(s) nb(s$vy, 2)),
+  r = sapply(stats_an, function(s) nb(s$r, 3)),
+  Droite = sapply(stats_an, function(s) paste0(nb(s$b0, 2), " + ", nb(s$b1, 2), " X")),
+  `R²` = sapply(stats_an, function(s) nb(s$r2, 3)),
+  check.names = FALSE
+)
+knitr::kable(tab, align = "lccccccc")
+```
+
+Les graphiques racontent pourtant quatre histoires différentes (@fig-anscombe) :
+
+- **I** : une relation linéaire avec une dispersion ordinaire. La droite est un bon résumé.
+- **II** : une relation courbe, presque parfaite, mal représentée par une droite.
+- **III** : une relation linéaire presque parfaite, sauf une valeur aberrante qui tire la droite vers le haut.
+- **IV** : toutes les observations ont la même valeur de $X$, sauf une. Ce seul point, à fort levier, détermine à lui seul la pente.
+
+```{r}
+#| label: fig-anscombe
+#| fig-cap: "Le quartet d'Anscombe : même droite, même R², structures très différentes"
+#| fig-height: 5.2
+da <- do.call(rbind, lapply(1:4, function(i) data.frame(
+  x = an[[paste0("x", i)]], y = an[[paste0("y", i)]],
+  jeu = c("I — Relation linéaire", "II — Relation courbe",
+          "III — Une valeur aberrante", "IV — Un point à fort levier")[i])))
+ggplot(da, aes(x, y)) +
+  geom_abline(intercept = 3, slope = 0.5, colour = COUL_DROITE, linewidth = 0.8) +
+  geom_point(colour = COUL_POINTS, size = 2.2) +
+  facet_wrap(~jeu, ncol = 2) + axes_fr() + labs(x = "X", y = "Y")
+```
+
+::: {.callout-note title="🖥️ Dans l'application"}
+Onglet **Introduction**, section 3. Le graphique interactif du quartet (@fig-app-anscombe) indique le $R^2$ de chaque jeu. Survolez les points pour lire leurs coordonnées.
+:::
+
+![Le quartet d'Anscombe dans l'onglet Introduction](images/app-anscombe.png){#fig-app-anscombe width="100%"}
+
+La leçon d'Anscombe est simple : **regarder les données avant de faire confiance aux statistiques sommaires**. Le jeu IV montre aussi une limite des diagnostics : la distance de Cook de son point isolé n'est même pas définie, car ce point a un levier égal à 1 (la droite passe forcément par lui).
+
+## Les structures de résidus à reconnaître
+
+L'onglet Introduction résume, dans un tableau, les principales structures qu'un graphique de résidus ou un QQ-plot peut révéler (@fig-app-intro). Les chapitres 3 et 4 montrent comment provoquer chacune d'elles dans la simulation et comment la reconnaître.
+
+![Le tableau des structures de résidus dans l'onglet Introduction](images/app-intro-tableau.png){#fig-app-intro width="95%"}
+
+La dernière section de l'onglet classe les facteurs qui font varier $R^2$ en trois familles.
+
+| Famille | Exemples | Ce qu'il faut retenir |
+|:--|:--|:--|
+| Réduisent $R^2$ sans indiquer un mauvais modèle | bruit élevé, variabilité restreinte de $X$ | Un $R^2$ faible peut accompagner un modèle correct. |
+| Rendent $R^2$ trompeur | courbure, valeurs influentes, groupes, échantillonnage aux extrêmes | $R^2$ peut être élevé alors que la droite est mal adaptée, ou faible alors que la relation est forte. |
+| Posent problème sans être révélés par $R^2$ | petit échantillon, hétéroscédasticité, queues lourdes ou asymétrie | Ils touchent surtout l'inférence (erreurs standard, valeurs $p$). |
+
+: Trois familles de facteurs qui font varier $R^2$ {#tbl-facteurs}
+
+::: {.callout-warning title="Erreurs fréquentes"}
+- Lire $R^2$ = 0,28 comme « le modèle est mauvais ». Avec un bruit important, c'est peut-être le meilleur résultat possible : ici, la population simulée ne permet pas de dépasser `r nb(ref$pop$rho2)` en moyenne.
+- Comparer les $R^2$ de deux études dont les étendues de $X$ diffèrent. Une étendue plus large donne un $R^2$ plus élevé, à modèle identique.
+- Confondre le RMSE de QualFit (dénominateur $N$) et l'écart-type résiduel $\hat\sigma$ (dénominateur $N - 2$).
+:::
+
+## Laboratoire
+
+1. **(Calcul)** Un jeu de données donne $SC_{\text{totale}}$ = 200 et $SC_{\text{résiduelle}}$ = 150 avec $N$ = 50. Calculez $R^2$, $R^2$ ajusté et le RMSE.
+2. **(Calcul)** Avec $\beta_1 = 0{,}5$ et $\sigma = 1$, calculez le $R^2$ de population $\rho^2$ lorsque l'écart-type de $X$ vaut 2.
+3. **(App)** Dans **Simulation**, passez l'écart-type de $X$ (champ **σ de X**) de 1 à 2, puis lisez $R^2$, le RMSE et l'encadré **Dans la population simulée**. Les résultats concordent-ils avec la question 2?
+4. **(App)** Dans l'onglet **Introduction**, comparez les jeux III et IV du quartet. Lequel serait le plus touché si l'on retirait un seul point?
+5. **(Réflexion)** Une chercheuse obtient $R^2$ = 0,08 pour la relation entre le temps d'étude et la note finale. Peut-elle conclure que son modèle linéaire est inadéquat? Que devrait-elle examiner?
+
+::: {.callout-tip collapse="true" title="Réponses du laboratoire"}
+1. $R^2 = 1 - 150/200 = 0{,}25$. $R^2_{aj} = 1 - 0{,}75 \times 49/48 \approx 0{,}234$. RMSE $= \sqrt{150/50} = \sqrt{3} \approx 1{,}732$.
+2. $\sigma_X^2 = 4$, donc $\rho^2 = (0{,}25 \times 4)/(0{,}25 \times 4 + 1) = 1/2 = 0{,}5$.
+3. L'encadré affiche `r nb(scenario(par2 = 2)$pop$rho2)`, comme prévu. Le $R^2$ de l'échantillon (`r nb(scenario(par2 = 2)$res$r2)`) en est proche. Le RMSE ne change pas (`r nb(scenario(par2 = 2)$res$rmse, 4)`) : les erreurs simulées sont les mêmes.
+4. Le jeu IV. Sans son point isolé, toutes les valeurs de $X$ sont égales et la pente n'est même plus estimable. Dans le jeu III, retirer la valeur aberrante modifie la droite, mais il reste une relation linéaire nette.
+5. Non. Un $R^2$ faible peut venir d'un bruit important (d'autres causes de la note) ou d'une faible variabilité du temps d'étude dans l'échantillon. Elle doit examiner le graphique des résidus, le QQ-plot et les observations influentes, et se demander quelle part de la variabilité des notes un seul prédicteur pouvait raisonnablement expliquer.
+:::
+
+::: {.callout-important title="À retenir"}
+- $R^2 = SC_{\text{régression}}/SC_{\text{totale}}$ est une proportion de variabilité prise en compte, pas une mesure de l'adéquation.
+- $R^2$ dépend du bruit et de l'étendue de $X$ : à modèle égal, il change avec l'échantillonnage du prédicteur.
+- Le RMSE mesure la taille typique des erreurs dans l'unité de $Y$; il ne détecte pas non plus les défauts de forme.
+- Toujours regarder le nuage et les résidus : le quartet d'Anscombe a le même $R^2$ quatre fois.
+:::
+
+## Quiz
+
+1. En régression simple, $R^2$ est égal à :
+   a) la pente au carré; b) le carré de la corrélation entre $X$ et $Y$; c) le RMSE divisé par l'écart-type de $Y$.
+2. Si l'on double l'écart-type de $X$ sans changer la pente ni le bruit, $R^2$ :
+   a) augmente; b) reste le même; c) diminue.
+3. Si l'on triple le niveau de bruit, la valeur $p$ du test de Shapiro-Wilk :
+   a) diminue; b) ne change pas; c) augmente.
+4. Dans le jeu IV d'Anscombe, la pente est déterminée :
+   a) par l'ensemble des points; b) par un seul point; c) par la moyenne de $Y$.
+5. Le RMSE de QualFit est calculé :
+   a) avec un dénominateur $N$; b) avec un dénominateur $N - 2$; c) sur de nouvelles données.
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **b.** En régression simple, $R^2 = r^2$.
+2. **a.** La part de variabilité de $Y$ due à $X$ grandit; voir $\rho^2$.
+3. **b.** Tous les résidus sont multipliés par la même constante; leur forme ne change pas.
+4. **b.** Le point isolé a un levier égal à 1.
+5. **a.** C'est un indice descriptif de l'échantillon d'ajustement.
+:::

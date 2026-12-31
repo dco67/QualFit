@@ -1,0 +1,204 @@
+---
+title: "Parcours de démonstration"
+---
+
+```{r}
+#| include: false
+source("_common.R")
+ligne_sc <- function(nom, s, adequat) data.frame(
+  scenario = nom, r2 = s$res$r2, rmse = s$res$rmse,
+  reset = p_reset(s), sw = p_sw(s), bp = p_bp(s), adequat = adequat)
+fiche <- rbind(
+  ligne_sc("Référence", ref, "oui"),
+  ligne_sc("Bruit 3", bruit3, "oui"),
+  ligne_sc("σ de X = 0,5", sigx05, "oui"),
+  ligne_sc("Courbure 0,5 (X normale)", courb_norm, "non : forme"),
+  ligne_sc("Courbure 0,5 (X uniforme)", courb_unif, "non : forme"),
+  ligne_sc("Hétéroscédasticité 1,5", het, "forme oui, variance non"),
+  ligne_sc("Queues lourdes (df = 4)", queues, "forme oui, normalité non"),
+  ligne_sc("Asymétrie 2,5", asym, "forme oui, normalité non"),
+  ligne_sc("5 observations perturbées", pert, "forme oui, observations à examiner")
+)
+```
+
+::: {.callout-tip title="Objectifs d'apprentissage"}
+À la fin de ce chapitre, vous serez capable :
+
+- d'enchaîner des démonstrations courtes qui ne changent qu'un réglage à la fois;
+- d'annoncer, avant de modifier un réglage, ce qui devrait changer et ce qui ne devrait pas changer;
+- de construire votre propre démonstration à partir du modèle de référence.
+:::
+
+::: {.callout-important title="Idée centrale"}
+Chaque démonstration oppose deux lectures : ce que dit $R^2$ et ce que disent les résidus. Le parcours est conçu pour que les deux lectures divergent, dans un sens puis dans l'autre.
+:::
+
+## Avant de commencer
+
+Toutes les démonstrations partent du **modèle de référence** : $X$ normale (μ = 0, σ de X = 1), $N$ = 100, graine 42, intercept 0, pente 0,5, bruit 1, aucune violation. Les résultats annoncés sont ceux de cette graine; avec une autre graine, les nombres changent, mais pas les tendances.
+
+Pour chaque démonstration, la même routine fonctionne bien en classe :
+
+1. **Annoncer** le réglage qu'on va modifier et demander ce qui devrait se produire;
+2. **Modifier** ce seul réglage;
+3. **Lire** d'abord le nuage et $R^2$ (sous-onglet Modèle ajusté), puis les résidus, le QQ-plot et les tests (Postulats);
+4. **Conclure** en une phrase qui sépare la forme du modèle et ses postulats;
+5. **Revenir** au modèle de référence avant la démonstration suivante.
+
+::: {.callout-note title="🖥️ Dans l'application"}
+Pour revenir au modèle de référence, rechargez la page du navigateur : tous les réglages reprennent leur valeur par défaut.
+:::
+
+## Démonstration 1 — La galerie (5 minutes)
+
+**Onglet Galerie cannonball**, réglages par défaut ($r$ = 0,60, $N$ = 50, graine 42).
+
+- Demandez aux étudiants de classer les 16 nuages sans aide, puis cochez **Révéler le mécanisme de chaque nuage**.
+- Placez $r$ à 0 et générez la galerie : la parabole et la sinusoïde restent visibles.
+
+**Message.** Une même corrélation peut cacher des structures très différentes, et une corrélation nulle ne signifie pas l'absence de relation.
+
+## Démonstration 2 — Le modèle de référence
+
+**Onglet Simulation**, réglages par défaut. $R^2$ = `r nb(ref$res$r2)`, RMSE = `r nb(ref$res$rmse)`, aucun test significatif, `r n_cook(ref)` observations au-dessus du repère de Cook.
+
+**Message.** Un $R^2$ de `r nb(ref$res$r2)` peut accompagner un modèle parfaitement correct. Le point de comparaison est posé.
+
+## Démonstration 3 — Le bruit
+
+Montez le **Niveau de bruit** de 1 à 3.
+
+- $R^2$ tombe à `r nb(bruit3$res$r2)` et le RMSE monte à `r nb(bruit3$res$rmse)`.
+- Les trois tests donnent **exactement** les mêmes valeurs $p$ qu'à l'étape précédente.
+
+**Message.** Un $R^2$ faible n'implique pas un modèle inadéquat. Le bruit change l'échelle des résidus, pas leur forme.
+
+## Démonstration 4 — L'étendue de $X$
+
+Revenez au bruit 1 et passez **σ de X** de 1 à 0,5.
+
+- $R^2$ tombe à `r nb(sigx05$res$r2)`; le RMSE et les tests sont **identiques** au modèle de référence.
+- L'encadré **Dans la population simulée** passe de `r nb(ref$pop$rho2)` à `r nb(sigx05$pop$rho2)`.
+
+**Message.** $R^2$ dépend de la variabilité du prédicteur dans l'échantillon. Comparer des $R^2$ entre études qui n'ont pas la même étendue de $X$ n'a guère de sens.
+
+## Démonstration 5 — La courbure, deux fois
+
+Revenez à σ de X = 1, cochez **Afficher la relation moyenne simulée E(Y | X)**, puis montez la **Courbure** à 0,5.
+
+- **Avec $X$ normale** : $R^2$ chute à `r nb(courb_norm$res$r2)`, alors que la relation vraie rend compte de `r pct(courb_norm$pop$eta2)` de la variance de $Y$. RESET : `r pv(p_reset(courb_norm))`.
+- **Passez $X$ à Uniforme** (0 à 10) : $R^2$ grimpe à `r nb(courb_unif$res$r2)`. RESET : `r pv(p_reset(courb_unif))`. Ouvrez **Résidus vs ajustées** : le U est spectaculaire.
+
+**Message.** C'est le cœur de QualFit. Avec une forme courbe, $R^2$ peut être faible malgré une relation forte, ou très élevé malgré une droite inadéquate. Seuls les résidus tranchent.
+
+## Démonstration 6 — L'hétéroscédasticité
+
+Revenez au modèle de référence et montez l'**Hétéroscédasticité** à 1,5. Dans **Résidus vs ajustées**, cochez la case de dispersion locale.
+
+- L'entonnoir apparaît; Breusch-Pagan : `r pv(p_bp(het))`; RESET n'est pas significatif.
+- $R^2$ s'effondre à `r nb(het$res$r2)`, car le bruit moyen a beaucoup augmenté.
+
+**Message.** La forme est correcte, la variance ne l'est pas. Ce défaut touche l'inférence (erreurs types, valeurs $p$), pas la droite elle-même.
+
+## Démonstration 7 — La distribution des erreurs
+
+Revenez au modèle de référence. Placez **Queues lourdes (df)** à 4 et ouvrez le **QQ-plot** : S couché, Shapiro-Wilk `r pv(p_sw(queues))`. Remettez df à 30 et montez l'**Asymétrie** à 2,5 : arc convexe, Shapiro-Wilk `r pv(p_sw(asym))`.
+
+- Dans les deux cas, $R^2$ et la droite changent peu (`r nb(queues$res$r2)` et `r nb(asym$res$r2)`).
+
+**Message.** La forme de la distribution des erreurs ne se voit ni dans $R^2$ ni dans le nuage : il faut le QQ-plot.
+
+## Démonstration 8 — Les observations perturbées
+
+Revenez au modèle de référence et réglez **Observations perturbées** à 5. Ouvrez **Tests** et la distance de Cook.
+
+- Les perturbations ont touché les observations 61, 80, 88, 89 et 97, mais seule la 88 dépasse le repère $4/N$.
+- Shapiro-Wilk est très significatif (`r pv(p_sw(pert))`); RESET et Breusch-Pagan ne le sont pas.
+
+**Message.** Une observation inhabituelle n'est pas forcément influente; le repère de Cook attire l'attention sans dicter de suppression.
+
+## Démonstration 9 — Un seul échantillon peut tromper
+
+Revenez au modèle de référence et ouvrez le sous-onglet **Répétitions**. Lancez 200 répétitions : chaque test est significatif dans environ 5 % des échantillons. Introduisez ensuite une hétéroscédasticité de 1 et relancez : Breusch-Pagan détecte le défaut dans environ 86 % des échantillons. Passez enfin $N$ à 50 et relancez : environ un échantillon sur deux le manque.
+
+**Message.** Un test significatif peut être une fausse alerte; un test non significatif peut cacher un défaut réel.
+
+## Démonstration 10 — Retour à la galerie
+
+Revenez à la **Galerie cannonball**. Avec ce qu'ils savent maintenant, les étudiants peuvent nommer, pour chaque nuage, le graphique ou le test qui révélerait sa structure, et repérer ceux qu'aucun diagnostic ne révélerait (deux groupes, échantillonnage aux extrêmes).
+
+## La fiche récapitulative
+
+@tbl-fiche réunit les résultats attendus pour la graine 42. @fig-carte les place sur un même axe : le classement des scénarios selon $R^2$ ne dit rien de leur adéquation.
+
+```{r}
+#| label: tbl-fiche
+#| tbl-cap: "Résultats attendus des démonstrations (graine 42, N = 100). En gras : p < 0,05."
+g <- function(p) { t <- fmt_p(p); if (p < .05) paste0("**", t, "**") else t }
+tab <- data.frame(
+  Scénario = fiche$scenario, `R²` = sapply(fiche$r2, nb), RMSE = sapply(fiche$rmse, nb),
+  RESET = sapply(fiche$reset, g), `Shapiro-Wilk` = sapply(fiche$sw, g),
+  `Breusch-Pagan` = sapply(fiche$bp, g), `La droite convient-elle?` = fiche$adequat,
+  check.names = FALSE)
+knitr::kable(tab, align = "lccccccl")
+```
+
+```{r}
+#| label: fig-carte
+#| fig-cap: "R² des scénarios de démonstration (graine 42). La couleur indique si la forme linéaire est adéquate dans le mécanisme simulé : R² ne sépare pas les deux groupes."
+#| fig-height: 3.8
+fiche$forme <- ifelse(grepl("^non", fiche$adequat), "Forme inadéquate (courbure)", "Forme linéaire correcte")
+fiche$scenario <- factor(fiche$scenario, levels = fiche$scenario[order(fiche$r2)])
+ggplot(fiche, aes(r2, scenario, colour = forme)) +
+  geom_segment(aes(x = 0, xend = r2, yend = scenario), linewidth = 0.6, alpha = 0.5) +
+  geom_point(size = 3) +
+  scale_colour_manual(values = c("Forme inadéquate (courbure)" = COUL_DROITE,
+                                 "Forme linéaire correcte" = COUL_POINTS)) +
+  scale_x_continuous(labels = virgule, limits = c(0, 1)) +
+  labs(x = "R²", y = NULL, colour = NULL) + theme(legend.position = "bottom")
+```
+
+::: {.callout-warning title="Erreurs fréquentes en démonstration"}
+- Changer deux réglages à la fois : on ne sait plus lequel produit l'effet observé.
+- Oublier de revenir au modèle de référence entre deux démonstrations.
+- Changer de graine en cours de démonstration : on mêle l'effet du réglage et celui de l'échantillonnage.
+- Présenter un résultat d'une seule graine comme une règle générale : la démonstration 9 est là pour le rappeler.
+:::
+
+## Laboratoire
+
+1. **(App)** Construisez une démonstration qui montre qu'un $R^2$ supérieur à 0,9 peut accompagner un modèle inadéquat, avec une loi de $X$ autre que l'uniforme. Notez les réglages et la graine.
+2. **(App)** Construisez une démonstration où $R^2$ est inférieur à 0,05 alors que la droite est le bon modèle et que les trois tests ne sont pas significatifs.
+3. **(App)** Trouvez une graine pour laquelle le modèle de référence fait apparaître au moins un test significatif. Utilisez-la pour expliquer la notion de fausse alerte.
+4. **(Réflexion)** Pourquoi le parcours place-t-il la démonstration du bruit avant celle de la courbure?
+
+::: {.callout-tip collapse="true" title="Réponses du laboratoire"}
+1. Par exemple, $X$ du chi-carré (df = 5) avec une courbure de 0,5 : toutes les valeurs de $X$ sont positives, la parabole n'en montre que la branche croissante, et $R^2$ = `r nb(scenario(dist = "Chi-carré", par1 = 5, par2 = NA, courb = 0.5)$res$r2)` pour la graine 42. RESET est fortement significatif. Avec $X$ exponentielle (λ = 1), on obtient `r nb(scenario(dist = "Exponentielle", par1 = 1, par2 = NA, courb = 0.5)$res$r2)`, juste sous 0,9, même en augmentant la courbure : quelques très grandes valeurs de $X$ accentuent la courbe là où la droite ne peut pas la suivre.
+2. Par exemple, une pente de 0,2 et un bruit de 2 : $\rho^2 = 0{,}04/(0{,}04 + 4) \approx 0{,}01$. Avec la graine 42, $R^2$ = `r nb(scenario(slp = 0.2, bruit = 2)$res$r2)`, et les tests donnent les mêmes valeurs $p$ que le modèle de référence (le bruit et la pente ne changent pas la forme des résidus).
+3. Les graines varient; avec trois tests au seuil de 5 %, on en trouve en général une en quelques essais. Le texte de l'Interprétation signale alors le test comme significatif, alors que la partie 3 indique qu'aucune violation n'a été introduite.
+4. Pour installer d'abord l'idée qu'un $R^2$ faible peut être normal. La courbure, ensuite, montre l'inverse : un $R^2$ élevé peut accompagner une droite inadéquate. Les deux démonstrations ensemble défont le lien entre $R^2$ et adéquation.
+:::
+
+::: {.callout-important title="À retenir"}
+- Une démonstration propre part du modèle de référence et ne change qu'un réglage, à graine fixe.
+- $R^2$ baisse avec le bruit ou une faible étendue de $X$ sans que le modèle soit en cause; il peut monter ou baisser avec une courbure qui rend la droite inadéquate.
+- Les résidus, le QQ-plot, les tests et la distance de Cook répondent chacun à une question différente; les répétitions rappellent qu'ils peuvent se tromper.
+:::
+
+## Quiz
+
+1. Dans quelle démonstration $R^2$ dépasse-t-il 0,9 alors que la droite est inadéquate?
+   a) Bruit 3; b) Courbure avec $X$ uniforme; c) Hétéroscédasticité.
+2. Dans quelle démonstration les trois tests donnent-ils exactement les mêmes valeurs $p$ que le modèle de référence?
+   a) Bruit 3; b) Asymétrie 2,5; c) Observations perturbées.
+3. Quelle démonstration montre qu'un défaut des erreurs peut laisser $R^2$ presque inchangé?
+   a) Étendue de $X$; b) Distribution des erreurs; c) Courbure avec $X$ normale.
+4. Pour revenir au modèle de référence, le plus simple est de :
+   a) remettre chaque curseur à la main; b) recharger la page; c) changer de graine.
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **b.**
+2. **a.** C'est aussi vrai pour la démonstration de l'étendue de $X$.
+3. **b.**
+4. **b.**
+:::

@@ -1,0 +1,155 @@
+---
+title: "Interpréter l'ensemble des résultats"
+---
+
+```{r}
+#| include: false
+source("_common.R")
+het50   <- scenario(hetero = 1, n = 50)
+courb05 <- scenario(courb = 0.05)
+```
+
+::: {.callout-tip title="Objectifs d'apprentissage"}
+À la fin de ce chapitre, vous serez capable :
+
+- de lire les cinq parties du texte produit par le sous-onglet Interprétation;
+- de distinguer ce qui a été **simulé** de ce qui a été **détecté**, et de nommer les quatre situations possibles;
+- de rédiger une conclusion prudente sur l'ajustement, qui réunit $R^2$, le RMSE et les diagnostics.
+:::
+
+::: {.callout-important title="Idée centrale"}
+Une conclusion sur l'ajustement répond à trois questions distinctes : *quelle part de la variabilité la droite prend-elle en compte?* ($R^2$), *de combien se trompe-t-elle?* (RMSE), *sa forme et ses postulats sont-ils défendables?* (diagnostics). Aucun indice ne répond aux trois à la fois.
+:::
+
+## Le texte produit par l'application
+
+Le sous-onglet **Interprétation** rédige automatiquement un texte en cinq parties à partir de l'échantillon affiché (@fig-app-interpretation).
+
+![Le sous-onglet Interprétation pour le modèle de référence](images/app-interpretation.png){#fig-app-interpretation width="100%"}
+
+1. **Description du modèle.** Le nombre d'observations, la loi de $X$ et la droite estimée. Pour le modèle de référence : $\hat Y = `r nbm(ref$res$coefs[1, 1])` + `r nbm(ref$res$coefs[2, 1])`X$. Si une courbure a été introduite, le texte précise que la droite résume la tendance linéaire de l'échantillon, non toute la relation.
+2. **$R^2$ et erreur d'ajustement.** $R^2$, $R^2$ ajusté et RMSE, avec leur signification. Lorsque c'est possible, le texte ajoute le $R^2$ de la meilleure droite dans la population simulée. En présence de courbure, il compare ce $R^2$ à la part due à la relation vraie (chapitre 3).
+3. **Caractéristiques de la simulation.** Les facteurs de violation introduits, ou la mention qu'aucun ne l'a été. C'est la « vérité » de la simulation, que l'on ne connaît pas avec de vraies données.
+4. **Diagnostics observés.** Le résultat de chaque test, avec sa statistique et sa valeur $p$, puis le nombre d'observations au-dessus du repère de Cook.
+5. **Conclusion.** Elle liste les tests significatifs. La distance de Cook n'y est pas comptée comme un défaut, puisque le repère $4/N$ est dépassé même sans perturbation (chapitre 4).
+
+Le texte se termine par une note qui rappelle les repères utilisés : $p$ < 0,05 pour les trois tests et $4/N$ pour la distance de Cook.
+
+::: {.callout-note title="🖥️ Dans l'application"}
+Onglet **Simulation** › sous-onglet **Interprétation**. Le texte se met à jour à chaque changement de réglage. Lorsque des tests sont significatifs, un encadré orange **Tests significatifs** les rappelle au-dessus du texte.
+:::
+
+## Ce qui a été simulé, ce qui a été détecté
+
+Les parties 3 et 4 du texte placent côte à côte deux informations que l'on confond facilement. Pour chaque défaut, quatre situations sont possibles (@tbl-quatre-cas).
+
+| | Le test est significatif | Le test n'est pas significatif |
+|:--|:--|:--|
+| **Le défaut a été introduit** | Détection correcte | **Défaut manqué** (manque de puissance) |
+| **Le défaut n'a pas été introduit** | **Fausse alerte** (ou réaction à un autre défaut) | Absence correcte de signal |
+
+: Les quatre situations possibles pour un test {#tbl-quatre-cas}
+
+Les deux cases en gras ne sont pas des anomalies de l'application : elles font partie de la nature même d'un test. Les chapitres précédents en ont donné des exemples, tous avec la graine 42.
+
+- **Détection correcte.** Hétéroscédasticité de 1,5 avec $N$ = 100 : Breusch-Pagan donne `r pv(p_bp(het))`.
+- **Défaut manqué.** Hétéroscédasticité de 1 avec $N$ = 50 : Breusch-Pagan donne `r pv(p_bp(het50))`. Une courbure de 0,05 avec $N$ = 100 : RESET donne `r pv(p_reset(courb05))`, juste au-dessus du seuil.
+- **Fausse alerte.** $X$ uniforme entre 0 et 10, sans aucune violation : Shapiro-Wilk donne `r pv(p_sw(unif_ref))`.
+- **Réaction à un autre défaut.** Courbure de 0,5 avec $X$ normale, erreurs normales : Shapiro-Wilk donne `r pv(p_sw(courb_norm))`, parce que les résidus contiennent la partie courbe non captée.
+
+Avec de vraies données, la partie 3 n'existe pas : on ne voit que la partie 4. La question devient alors : *qu'aurais-je conclu sans connaître le mécanisme?* La simulation entraîne précisément à cette prudence. Le chapitre 6 mesure la fréquence de chaque situation sur des centaines d'échantillons.
+
+## Formuler une conclusion
+
+Une bonne conclusion réunit trois types d'information : la part de variabilité prise en compte, l'ampleur des erreurs et les diagnostics. Elle s'appuie sur les graphiques autant que sur les tests, et elle reste prudente dans les deux sens. Voici trois exemples rédigés à partir des scénarios du chapitre 3 (graine 42, $N$ = 100).
+
+::: {.callout-note collapse="false" title="Exemple 1 — Modèle de référence"}
+La droite rend compte de `r pct(ref$res$r2)` de la variabilité de $Y$ (RMSE = `r nb(ref$res$rmse)`). Le graphique des résidus ne montre ni courbure ni variation de la dispersion, et le QQ-plot est compatible avec la normalité. Les trois tests ne sont pas significatifs (RESET : `r pv(p_reset(ref))`; Shapiro-Wilk : `r pv(p_sw(ref))`; Breusch-Pagan : `r pv(p_bp(ref))`). `r n_cook(ref)` observations dépassent le repère de Cook sans se distinguer dans les graphiques. **La droite paraît un résumé adéquat**; le $R^2$ modeste reflète un bruit important plutôt qu'une mauvaise forme.
+:::
+
+::: {.callout-note collapse="false" title="Exemple 2 — Courbure 0,5, X uniforme entre 0 et 10"}
+La droite rend compte de `r pct(courb_unif$res$r2)` de la variabilité de $Y$. Ce $R^2$ très élevé ne suffit pas : le graphique des résidus montre une forme en U nette, et le test RESET est fortement significatif (`r pv(p_reset(courb_unif))`). **La forme linéaire est inadéquate** : la droite sous-estime $Y$ aux extrémités et le surestime au centre. Le test de Shapiro-Wilk est aussi significatif (`r pv(p_sw(courb_unif))`), mais cet écart vient vraisemblablement de la courbure non modélisée. Il faut corriger la forme du modèle avant de juger la normalité.
+:::
+
+::: {.callout-note collapse="false" title="Exemple 3 — Hétéroscédasticité 1,5"}
+La droite ne rend compte que de `r pct(het$res$r2)` de la variabilité de $Y$ (RMSE = `r nb(het$res$rmse)`). Le graphique des résidus montre un entonnoir qui s'ouvre vers les grandes valeurs ajustées, et Breusch-Pagan est significatif (`r pv(p_bp(het))`). RESET ne signale pas de problème de forme (`r pv(p_reset(het))`). **La droite est une forme acceptable, mais la variance n'est pas constante** : les erreurs types usuelles et les valeurs $p$ des coefficients sont peu fiables. Des erreurs types robustes, ou une modélisation de la variance, seraient nécessaires.
+:::
+
+Ces exemples suivent tous le même plan : (1) $R^2$ et RMSE, (2) ce que montrent les graphiques, (3) ce que disent les tests, (4) un verdict nuancé sur la **forme** et sur les **postulats**, séparément.
+
+## Les limites de l'interprétation automatique
+
+Le texte de l'application est une aide à la lecture, pas un verdict.
+
+- Il applique un **seuil fixe** de 5 %. Une valeur $p$ de 0,051 et une valeur $p$ de 0,90 donnent la même phrase, alors qu'elles ne disent pas la même chose (@fig-p-continu).
+- Il ne voit **pas les graphiques**. Une courbure qui ne ressemble pas à $X^2$, ou une dispersion plus forte aux deux extrémités, peut échapper aux tests et rester visible à l'œil.
+- Il ne juge pas l'**importance pratique**. Avec $N$ = 500, un écart minime peut être significatif; avec $N$ = 20, un écart important peut ne pas l'être.
+- Il ne recommande jamais de supprimer une observation : un dépassement du repère de Cook appelle une vérification, pas une suppression.
+
+```{r}
+#| label: fig-p-continu
+#| fig-cap: "Valeur p du test RESET selon l'intensité de la courbure (X normale, N = 100, graine 42). Le passage du seuil de 5 % est graduel : un seuil fixe découpe arbitrairement un continuum."
+#| fig-height: 3.6
+cb <- seq(0, 0.3, by = 0.01)
+pp <- sapply(cb, function(c) p_reset(scenario(courb = c)))
+ggplot(data.frame(cb, pp), aes(cb, pp)) +
+  geom_hline(yintercept = 0.05, linetype = "dashed", colour = COUL_DROITE) +
+  geom_line(colour = COUL_POINTS, linewidth = 0.9) + geom_point(colour = COUL_POINTS, size = 1.5) +
+  annotate("text", x = 0.3, y = 0.08, label = "seuil de 5 %", hjust = 1, colour = COUL_DROITE, size = 3.5) +
+  axes_fr() + labs(x = "Courbure", y = "Valeur p du test RESET")
+```
+
+## Le RMSE, une dernière fois
+
+Le RMSE de l'application est calculé sur les données qui ont servi à ajuster la droite, avec un dénominateur $N$. Ce n'est donc :
+
+- ni l'**écart-type résiduel** $\hat\sigma$ des logiciels, qui divise par $N - 2$ (`r nb(ref$res$sigma, 4)` au lieu de `r nb(ref$res$rmse, 4)` pour le modèle de référence);
+- ni une **erreur de prédiction** sur de nouvelles données, qui serait en général un peu plus grande.
+
+Il sert ici à comparer la taille typique des erreurs d'un scénario à l'autre, dans l'unité de $Y$.
+
+::: {.callout-warning title="Erreurs fréquentes"}
+- Recopier le texte automatique comme conclusion, sans regarder les graphiques.
+- Écrire « le modèle est validé » parce que les trois tests ne sont pas significatifs.
+- Mêler forme et postulats dans un seul verdict : une forme correcte peut aller avec une variance non constante (exemple 3), et inversement.
+- Expliquer un $R^2$ faible par un mauvais modèle sans avoir examiné le bruit et l'étendue de $X$.
+:::
+
+## Laboratoire
+
+1. **(App)** Avec le modèle de référence, lisez le texte de l'Interprétation. Changez ensuite la graine jusqu'à obtenir au moins un test significatif. Combien de graines avez-vous essayées? Comment le texte présente-t-il ce résultat?
+2. **(App)** Introduisez une hétéroscédasticité de 1 avec $N$ = 50. Comparez les parties 3 et 4 du texte. Dans quelle case du @tbl-quatre-cas êtes-vous?
+3. **(Réflexion)** Rédigez une conclusion de quatre à six phrases pour le scénario « 5 observations perturbées » (graine 42), en suivant le plan des exemples.
+4. **(Réflexion)** Un test RESET donne $p$ = 0,051. Pourquoi est-il maladroit d'écrire « la forme linéaire est confirmée »?
+
+::: {.callout-tip collapse="true" title="Réponses du laboratoire"}
+1. Le nombre varie : avec trois tests au seuil de 5 %, environ un échantillon sur sept fait apparaître au moins un test significatif par hasard ($1 - 0{,}95^3 \approx 0{,}14$, si les tests étaient indépendants). Le texte liste ce test dans la conclusion, alors qu'aucune violation n'a été introduite : c'est une fausse alerte.
+2. La partie 3 mentionne l'hétéroscédasticité; la partie 4 indique que Breusch-Pagan n'est pas significatif (`r pv(p_bp(het50))`). C'est un **défaut manqué**.
+3. Exemple : « La droite rend compte de `r pct(pert$res$r2)` de la variabilité de $Y$ (RMSE = `r nb(pert$res$rmse)`). Le graphique des résidus ne montre pas de courbure, mais quelques points s'écartent nettement vers le bas. Shapiro-Wilk est significatif (`r pv(p_sw(pert))`), ce que confirme le QQ-plot, dont la queue gauche s'écarte de la droite. RESET et Breusch-Pagan ne le sont pas. Une seule observation, la 88, dépasse le repère de Cook. La forme linéaire paraît adéquate; il faut examiner les observations écartées avant toute inférence, sans les supprimer d'office. »
+4. Parce qu'un test non significatif ne confirme rien : il indique seulement que l'échantillon ne fournit pas d'indice suffisant contre la forme linéaire. Avec $p$ = 0,051, l'indice est presque aussi fort qu'avec $p$ = 0,049. Il vaut mieux examiner le graphique des résidus et décrire l'indice tel qu'il est.
+:::
+
+::: {.callout-important title="À retenir"}
+- Le texte automatique distingue ce qui a été simulé (partie 3) de ce qui a été détecté (partie 4).
+- Pour chaque test, quatre situations existent : détection, défaut manqué, fausse alerte, absence correcte de signal.
+- Une conclusion sépare la **forme** du modèle et ses **postulats**, s'appuie sur les graphiques et reste prudente dans les deux sens.
+- Le seuil de 5 % découpe un continuum; une valeur $p$ proche du seuil se rapporte comme telle.
+:::
+
+## Quiz
+
+1. La partie 3 du texte (Caractéristiques de la simulation) :
+   a) décrit ce que les tests ont détecté; b) décrit le mécanisme de génération; c) n'apparaît qu'avec une courbure.
+2. Une hétéroscédasticité est introduite, mais Breusch-Pagan n'est pas significatif. C'est :
+   a) une fausse alerte; b) un défaut manqué; c) une erreur de l'application.
+3. Pourquoi la conclusion du texte ne compte-t-elle pas les dépassements du repère de Cook comme des défauts?
+   a) Parce que Cook est peu fiable; b) parce que le repère est dépassé même sans perturbation; c) parce que Cook n'est pas un test.
+4. Avec une courbure et des erreurs normales, Shapiro-Wilk est significatif. La bonne conclusion est :
+   a) les erreurs ne sont pas normales; b) corriger d'abord la forme, puis réexaminer la normalité; c) supprimer les résidus extrêmes.
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **b.**
+2. **b.** Le test a manqué de puissance.
+3. **b.** Environ 5 % des observations le dépassent en moyenne, même avec le modèle de référence.
+4. **b.** Les résidus contiennent la partie courbe non captée.
+:::

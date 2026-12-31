@@ -1,0 +1,199 @@
+---
+title: "La galerie cannonball"
+---
+
+```{r}
+#| include: false
+source("_common.R")
+gal <- generer_galerie(0.6, 50, 42)
+diag_gal <- do.call(rbind, lapply(1:16, function(i) {
+  d <- gal[[i]]; names(d)[1:2] <- c("X", "Y")
+  r <- compute_regression(d)
+  data.frame(i = i, r = cor(d$X, d$Y), reset = r$reset$p.value, sw = r$shapiro$p.value,
+             bp = r$bptest$p.value, cook_max = max(r$cook), n_cook = length(r$infl))
+}))
+pente_g <- sapply(1:2, function(k) coef(lm(y ~ x, data = gal[[14]][gal[[14]]$groupe == k, ]))[2])
+r11_sans <- with(gal[[11]][-50, ], cor(x, y))
+r12_sans <- with(gal[[12]][-50, ], cor(x, y))
+sig <- function(p) if (p < .05) "**oui**" else "non"
+```
+
+::: {.callout-tip title="Objectifs d'apprentissage"}
+À la fin de ce chapitre, vous serez capable :
+
+- d'expliquer comment la galerie construit 16 nuages de **même corrélation exacte**;
+- de décrire un nuage de points en termes de forme, de dispersion, de groupes et de points isolés;
+- de relier chaque structure de la galerie au diagnostic qui pourrait la révéler;
+- de reconnaître les structures qu'**aucun** diagnostic des résidus ne détecte.
+:::
+
+::: {.callout-important title="Idée centrale"}
+Un coefficient de corrélation résume l'intensité d'une tendance **linéaire**, rien de plus. Seize mécanismes très différents produisent ici exactement le même $r$. Seul le regard sur les données, complété par les diagnostics, permet de les distinguer, et certains restent invisibles même aux diagnostics.
+:::
+
+## D'Anscombe à la galerie
+
+Le quartet d'Anscombe (chapitre 1) compte quatre jeux construits à la main. La fonction `plot_r()` du package **cannonball** [@vanhove_cannonball] généralise l'idée : pour une corrélation $r$ et une taille $N$ choisies, elle produit 16 nuages de $N$ points chacun.
+
+La construction est la même pour les 16 nuages. On tire d'abord $X$ et $Y$ selon un mécanisme propre au nuage (loi asymétrique, courbe, deux groupes, etc.). Puis $Y$ est transformé pour que la corrélation de l'échantillon soit **exactement** égale à la valeur demandée. Enfin, $X$ et $Y$ sont ramenés à l'intervalle $[0 ; 1]$, ce qui ne change pas la corrélation.
+
+Conséquence : les 16 nuages ont **la même corrélation, au millième près**, et donc le même $R^2 = r^2$. Avec $r$ = 0,60, tous ont $R^2$ = 0,36. Ce n'est pas une coïncidence d'échantillonnage : c'est la construction elle-même. Ce qui distingue les nuages, c'est tout le reste.
+
+::: {.callout-note title="🖥️ Dans l'application"}
+Onglet **Galerie cannonball**. La barre latérale contient :
+
+- le curseur **Corrélation commune r**, de −0,95 à 0,95;
+- **N par graphique**, de 10 à 200;
+- la **Graine de la galerie**;
+- le bouton **Générer la galerie**;
+- la case **Révéler le mécanisme de chaque nuage**.
+
+La galerie s'affiche dès l'ouverture avec $r$ = 0,60, $N$ = 50 et la graine 42 (@fig-app-galerie).
+:::
+
+![L'onglet Galerie cannonball à l'ouverture](images/app-galerie.png){#fig-app-galerie width="100%"}
+
+## Lire un nuage sans aide
+
+Avant de révéler les mécanismes, décrivez chaque nuage à l'aide de quatre questions :
+
+1. **La forme.** Une droite résume-t-elle la tendance, ou le nuage se courbe-t-il, ondule-t-il?
+2. **La dispersion.** L'écart vertical autour de la droite est-il semblable partout, ou s'élargit-il d'un côté?
+3. **Les groupes.** Voit-on deux paquets de points, ou des points empilés sur quelques valeurs?
+4. **Les points isolés.** Un ou deux points, loin des autres, tirent-ils la droite?
+
+@fig-app-grille-1 et @fig-app-grille-2 montrent les 16 nuages tels qu'ils apparaissent à l'écran, avant révélation. Chacun porte la même mention $r$ = 0,60.
+
+![Nuages 1 à 8, avant révélation des mécanismes](images/app-galerie-grille-1.png){#fig-app-grille-1 width="100%"}
+
+![Nuages 9 à 16, avant révélation des mécanismes](images/app-galerie-grille-2.png){#fig-app-grille-2 width="100%"}
+
+## Les 16 mécanismes
+
+Cochez **Révéler le mécanisme de chaque nuage** : chaque nuage reçoit son nom et une courte explication (@fig-app-revelee-2). Pour les nuages 11, 12 et 14, des droites pointillées s'ajoutent. Ce sont la droite sans le point aberrant (11 et 12) et les droites ajustées dans chaque groupe (14). Les points en orange sont le point aberrant ou le second groupe.
+
+![Nuages 9 à 16 après révélation](images/app-galerie-revelee-2.png){#fig-app-revelee-2 width="100%"}
+
+Les mécanismes se regroupent en cinq familles (@tbl-familles).
+
+| Famille | Nuages | Ce qui se passe | Ce que la droite risque de faire |
+|:--|:--|:--|:--|
+| Cas d'école | 1, 2 | Relation linéaire, résidus normaux | Résumer correctement la tendance |
+| Distribution de $X$ ou des résidus | 3, 4, 5, 6 | $X$ asymétrique (points à fort levier) ou résidus asymétriques | Être tirée par quelques points |
+| Dispersion variable | 7, 8 | L'écart autour de la droite croît ou décroît avec $X$ | Donner une précision trompeuse |
+| Forme non linéaire | 9, 10 | Tendance quadratique ou sinusoïdale | Mal représenter la forme |
+| Structure cachée | 11 à 16 | Valeur aberrante, deux paquets, deux groupes, échantillonnage aux extrêmes, données discrètes | Mélanger des mécanismes ou gonfler $r$ |
+
+: Les cinq familles de mécanismes de la galerie {#tbl-familles}
+
+Trois nuages méritent un commentaire chiffré, toujours pour $r$ = 0,60, $N$ = 50 et la graine 42.
+
+- **Nuage 11.** Sans son point aberrant, la corrélation passe de 0,60 à `r nb(r11_sans, 2)`. Le signe même de la relation dépend d'un seul point, produit par un autre mécanisme que les 49 autres.
+- **Nuage 12.** Le point aberrant tire cette fois la corrélation **vers le bas** : sans lui, elle vaut `r nb(r12_sans, 2)`.
+- **Nuage 14.** La tendance globale est positive, mais la pente vaut `r nb(pente_g[1], 2)` dans un groupe et `r nb(pente_g[2], 2)` dans l'autre. C'est le **paradoxe de Simpson** : la relation globale peut aller en sens contraire des relations internes aux groupes.
+
+## Ce que les diagnostics voient, et ce qu'ils ne voient pas
+
+On peut ajuster une droite à chacun des 16 nuages et lui appliquer les trois tests de l'onglet Postulats (chapitre 4). @tbl-diag-galerie indique, pour chaque nuage, si le test est significatif au seuil de 5 %.
+
+```{r}
+#| label: tbl-diag-galerie
+#| tbl-cap: "Tests des postulats appliqués aux 16 nuages (r = 0,60, N = 50, graine 42). « oui » signifie p < 0,05."
+tab <- data.frame(
+  Nuage = paste0(1:16, ". ", noms_cannonball),
+  RESET = sapply(diag_gal$reset, sig),
+  `Shapiro-Wilk` = sapply(diag_gal$sw, sig),
+  `Breusch-Pagan` = sapply(diag_gal$bp, sig),
+  `Cook maximal` = sapply(diag_gal$cook_max, nb, d = 2),
+  check.names = FALSE
+)
+knitr::kable(tab, align = "lcccc")
+```
+
+Plusieurs constats se dégagent.
+
+- Les tests réagissent bien à certaines structures. Shapiro-Wilk signale les résidus asymétriques (5 et 6) et bimodaux (13); RESET signale la tendance quadratique (9) et les valeurs aberrantes (11 et 12), qui y ressemblent pour une droite.
+- **RESET ne voit pas la sinusoïde** (10) : il ne cherche qu'une composante en $X^2$, et une sinusoïde n'en a pas.
+- Avec $N$ = 50, Breusch-Pagan ne détecte pas la dispersion croissante du nuage 7 ($p$ = `r nb(diag_gal$bp[7], 3)`). Un test non significatif n'établit donc pas l'homoscédasticité.
+- **Aucun test ne réagit au nuage 14**, celui des deux groupes. Les résidus y paraissent normaux et de variance constante. Une variable oubliée ne se voit pas dans les résidus quand rien n'indique son existence : seule la connaissance du domaine permet de la soupçonner.
+- Le nuage 15, échantillonné aux extrêmes, ne déclenche rien non plus. Le problème n'est pas dans le modèle, mais dans la façon dont les observations ont été choisies : la corrélation est gonflée par rapport à celle de la population complète.
+- Les distances de Cook les plus fortes apparaissent là où un ou quelques points dominent : les nuages 11 et 12 (point aberrant), 9 (quelques points au sommet de la courbe) et 5 (quelques résidus très positifs).
+
+@fig-residus-galerie montre, pour quatre nuages, le graphique des résidus correspondant. La même corrélation donne quatre images de résidus très différentes.
+
+```{r}
+#| label: fig-residus-galerie
+#| fig-cap: "Résidus selon les valeurs ajustées pour quatre nuages de la galerie (r = 0,60, N = 50, graine 42). La courbe rouge est un lissage LOESS."
+#| fig-height: 5
+choix <- c(1, 9, 11, 13)
+dr <- do.call(rbind, lapply(choix, function(i) {
+  d <- gal[[i]]; f <- lm(y ~ x, data = d)
+  data.frame(aj = fitted(f), e = residuals(f), nuage = paste0(i, ". ", noms_cannonball[i]))
+}))
+dr$nuage <- factor(dr$nuage, levels = unique(dr$nuage))
+ggplot(dr, aes(aj, e)) +
+  geom_hline(yintercept = 0, linetype = "dotted", colour = "grey40") +
+  geom_point(colour = COUL_POINTS, alpha = 0.75, size = 1.6) +
+  geom_smooth(method = "loess", se = FALSE, colour = COUL_DROITE, formula = y ~ x, linewidth = 0.8) +
+  facet_wrap(~nuage, scales = "free") + axes_fr() +
+  labs(x = "Valeurs ajustées", y = "Résidus")
+```
+
+## Faire varier $r$, $N$ et la graine
+
+- **La corrélation.** À $r$ = 0, les 16 nuages ont une corrélation nulle, et pourtant la tendance quadratique (9) et la sinusoïde (10) restent nettement visibles. Une corrélation nulle signifie *aucune tendance linéaire*, pas *aucune relation*.
+- **La taille.** Avec $N$ = 10, les structures deviennent difficiles à distinguer du hasard; avec $N$ = 200, elles s'imposent. Les tests deviennent aussi plus sensibles avec $N$.
+- **La graine.** Une nouvelle graine produit de nouveaux tirages, mais la corrélation reste exactement celle demandée. Changez la graine pour vérifier qu'une structure n'est pas un accident d'un seul tirage.
+
+::: {.callout-warning title="Erreurs fréquentes"}
+- Chercher le nuage qui a « la meilleure corrélation » : ils ont tous la même.
+- Conclure qu'il n'y a pas de relation parce que $r$ est proche de 0 (nuages 9 et 10 à $r$ = 0).
+- Croire qu'un modèle qui passe tous les tests est le bon modèle (nuage 14).
+- Attribuer une cause à une forme : un nuage montre *ce qui est*, pas *pourquoi*. La galerie révèle les mécanismes parce qu'elle les a fabriqués; avec de vraies données, on ne les connaît pas.
+:::
+
+## Laboratoire
+
+1. **(App)** Avec les réglages par défaut, sans révéler les mécanismes, classez les 16 nuages en trois catégories : « une droite convient », « une droite convient mal », « je ne sais pas ». Cochez ensuite la case de révélation et comparez.
+2. **(App)** Placez la corrélation à 0 et générez la galerie. Quels nuages montrent encore une relation nette entre $X$ et $Y$?
+3. **(App)** Gardez $r$ = 0,60 et passez $N$ de 50 à 200. Quelles structures deviennent plus faciles à voir?
+4. **(Calcul)** Quel est le $R^2$ de la droite ajustée à chacun des nuages lorsque $r$ = −0,70?
+5. **(Réflexion)** Pourquoi la galerie ramène-t-elle $X$ et $Y$ à l'intervalle $[0 ; 1]$, et pourquoi cela ne modifie-t-il pas la corrélation?
+6. **(Réflexion)** Dans le nuage 14, quelle information supplémentaire faudrait-il pour éviter le paradoxe de Simpson?
+
+::: {.callout-tip collapse="true" title="Réponses du laboratoire"}
+1. Les nuages 1 et 2 vont dans la première catégorie. Les nuages 9 à 13 vont dans la deuxième. Les nuages 3 à 8 et 14 à 16 sont souvent difficiles à classer sans aide, ce qui est précisément la leçon : $r$ ne permet pas de trancher, et l'œil a besoin de questions précises.
+2. Les nuages 9 (quadratique) et 10 (sinusoïde) montrent une relation forte, mais non linéaire. Le nuage 14 garde ses deux groupes distincts.
+3. Surtout la dispersion croissante ou décroissante (7 et 8), les résidus bimodaux (13) et l'échantillonnage aux extrêmes (15). Les mécanismes deviennent lisibles quand il y a assez de points.
+4. $R^2 = (-0{,}70)^2 = 0{,}49$ pour les 16 nuages.
+5. Pour que la lecture porte sur la forme et non sur les unités : sans cela, les échelles des 16 nuages seraient très différentes. Une corrélation ne change pas lorsqu'on ajoute une constante à une variable ou qu'on la multiplie par une constante positive.
+6. La variable de groupe. En l'ajoutant au modèle (par exemple comme variable indicatrice), on estime la relation *à l'intérieur* des groupes, qui est ici de sens contraire à la tendance globale.
+:::
+
+::: {.callout-important title="À retenir"}
+- Les 16 nuages ont exactement la même corrélation par construction; tout ce qui les distingue échappe à $r$.
+- Décrire un nuage, c'est examiner sa forme, sa dispersion, ses groupes et ses points isolés.
+- Les diagnostics détectent certaines structures (courbure en $X^2$, asymétrie, valeurs aberrantes), mais pas toutes : sinusoïde, groupes cachés et échantillonnage aux extrêmes peuvent leur échapper.
+- Une corrélation nulle n'implique pas l'absence de relation.
+:::
+
+## Quiz
+
+1. Dans la galerie, les corrélations des 16 nuages sont :
+   a) proches de la cible, à l'échantillonnage près; b) exactement égales à la valeur choisie; c) différentes selon le mécanisme.
+2. Le test RESET de QualFit rate surtout :
+   a) une tendance quadratique; b) une relation sinusoïdale; c) une valeur aberrante.
+3. Dans le nuage 14, aucun test n'est significatif. On peut en conclure :
+   a) que la droite est le bon modèle; b) rien sur une éventuelle variable de groupe oubliée; c) que les deux groupes ont la même pente.
+4. À $r$ = 0, le nuage de la tendance quadratique :
+   a) devient un nuage sans structure; b) garde une forme en U nettement visible; c) disparaît.
+5. Pourquoi l'échantillonnage aux extrêmes (nuage 15) est-il trompeur?
+   a) Il gonfle la corrélation par rapport à la population complète; b) il rend les résidus asymétriques; c) il crée de l'hétéroscédasticité.
+
+::: {.callout-tip collapse="true" title="Réponses du quiz"}
+1. **b.** La fonction transforme $Y$ pour atteindre exactement la corrélation demandée.
+2. **b.** RESET n'examine qu'une composante en $X^2$.
+3. **b.** Les résidus ne révèlent pas une variable dont on ignore l'existence.
+4. **b.** Une corrélation nulle ne mesure que l'absence de tendance linéaire.
+5. **a.** En ne retenant que les valeurs extrêmes de $X$, on écarte le milieu de la distribution, où la relation est la plus « bruitée ».
+:::
